@@ -1,10 +1,14 @@
 # Product goal and roadmap
 
 **2026-12-15 development build checkpoint.** The File consumer capacity test
-reuses one SQLite statement per fixture for all 20,001 imports. Both capacity
-assertions and the 20-second deadline still apply. The deployment rehearsal
+reuses one SQLite statement per fixture for all 20,001 imports. The single
+snapshot query checks the combined inventory once to stay within SQLite 3.54's
+cursor limit. Tests cover the inclusive row and byte limits and empty payloads
+on overflow within the original 20-second deadline. The deployment rehearsal
 checks the release build, binding agreement, built Worker and Wrangler dry run
-on branch pushes and pull requests covered by Verify. Track the actual serving
+on branch pushes and pull requests covered by Verify. The delivery branch also
+runs the existing browser recovery, two-version handover and populated migration
+checks on changes to their watched paths. Track the actual serving
 version and authenticated acceptance through the development runbook.
 [Deployment checks](./DEPLOYMENT.md#3-connect-the-fork-to-cloudflare-workers-builds) ·
 [Development handoff](./V3_DEVELOPMENT_INTEGRATION_RUNBOOK.md)

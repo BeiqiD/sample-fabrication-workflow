@@ -9,6 +9,7 @@ on:
       - codex/main-readiness-request-recovery
       - codex/performance-readiness-fixes
       - codex/storage-onboarding-seed
+      - codex/v3-continuous-delivery-20261215
       - v2/backend-foundation
     paths:
       - .github/workflows/recovery-browser.yml
