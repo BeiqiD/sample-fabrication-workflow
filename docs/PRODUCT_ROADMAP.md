@@ -14,8 +14,12 @@ uses role-specific traversal to stay within both SQLite 3.54 and native D1
 query limits. Preview now makes six reads in one primary batch. Capture
 retains its atomic File holds and the existing 1,200-record limit.
 
-The deployment rehearsal
-checks binding agreement, signed D1 readiness, workbook import, sample evidence
+The delivery branch updates Hono, React Router, Vite and Vitest within
+their current minor versions. Scoped Undici and WebSocket overrides keep
+the pinned Cloudflare toolchain together. Both the full and production-only
+npm audits reported zero findings on the revised lockfile on 2026-12-15.
+
+The deployment rehearsal checks binding agreement, signed D1 readiness, workbook import, sample evidence
 and ZIP readback on the release build before Wrangler's dry run. It runs on
 branch pushes and pull requests covered by Verify. The delivery branch also
 runs the existing browser recovery, two-version handover and populated migration

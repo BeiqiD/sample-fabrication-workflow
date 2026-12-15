@@ -83,13 +83,13 @@
   },
   "dependencies": {
     "@xyflow/react": "^12.11.2",
-    "hono": "^4.13.7",
+    "hono": "^4.13.27",
     "jose": "^6.2.3",
     "jszip": "^3.10.1",
     "marked": "18.0.9",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
-    "react-router-dom": "^7.18.2",
+    "react-router-dom": "^7.18.7",
     "temml": "0.13.3",
     "utif": "^3.1.0"
   },
@@ -107,13 +107,17 @@
     "miniflare": "4.20260730.0",
     "rolldown": "1.1.5",
     "typescript": "^7.0.2",
-    "vite": "^8.1.5",
-    "vitest": "^4.1.11",
+    "vite": "^8.1.6",
+    "vitest": "^4.1.12",
     "wrangler": "4.116.0"
   },
   "overrides": {
+    "@cloudflare/vite-plugin@1.49.0": {
+      "ws": "8.23.2"
+    },
     "miniflare@4.20260730.0": {
-      "undici": "7.29.1",
+      "undici": "7.30.5",
+      "ws": "8.23.2",
       "sharp": "0.35.5"
     }
   }
