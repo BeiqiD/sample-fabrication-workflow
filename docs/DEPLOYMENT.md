@@ -79,6 +79,15 @@ The deploy command uploads that existing Worker bundle and its static assets.
 Tests, TypeScript checks, migration checks, Worker smokes and artifact validation
 run separately with `npm run verify:ci` locally or in GitHub Actions.
 
+On non-`main` pushes and pull requests targeting `main` or
+`v2/backend-foundation`, the [Verify workflow](../.github/workflows/verify.yml)
+also runs a read-only `deployment-rehearsal` job. It builds once with synthetic
+Cloudflare identifiers, checks the generated configuration against the built
+Worker, exercises that artifact with isolated local D1 and R2, and gives the
+same artifact to Wrangler with `--dry-run`. The job needs no Cloudflare secret.
+Workers Builds owns publication to the configured branch's Worker. Confirm the
+serving version and authenticated readiness after publication.
+
 Apply schema changes separately with `npm run db:migrate:remote` before deploying
 a release that needs them. A normal code deployment does not run migrations.
 For a standalone build and deploy, run `npm run deploy`; `deploy:remote` consumes

@@ -1,5 +1,14 @@
 # Product goal and roadmap
 
+**2026-12-15 development build checkpoint.** The File consumer capacity test
+reuses one SQLite statement per fixture for all 20,001 imports. Both capacity
+assertions and the 20-second deadline still apply. The deployment rehearsal
+checks the release build, binding agreement, built Worker and Wrangler dry run
+on branch pushes and pull requests covered by Verify. Track the actual serving
+version and authenticated acceptance through the development runbook.
+[Deployment checks](./DEPLOYMENT.md#3-connect-the-fork-to-cloudflare-workers-builds) ·
+[Development handoff](./V3_DEVELOPMENT_INTEGRATION_RUNBOOK.md)
+
 **2026-10-20 pre-merge storage onboarding implementation candidate:** Conditional first-S3 seed setup, versioned key derivation, legacy-keyring compatibility and the staged storage UI are implemented. Bootstrap R2 (and the future self-hosted LOCAL default) require no encryption seed. Local focused checks and a genuine Worker configuration-reload probe passed; current candidate browser/complete hosted qualification and real AWS/deployed acceptance remain separate gates. See the [setup and recovery guide](./STORAGE_ONBOARDING.md) and [finite release gate](#pre-merge-storage-administration-onboarding-p0-for-315).
 
 **2026-10-20 performance checkpoint:** The current change starts from integrated development `580cbf7` and addresses bounded task-list queries, failure-safe status polling, browser ZIP capacity/cancellation, Worker scheduler fairness and archive range reads. See [the implementation and qualification scope](./PERFORMANCE_READINESS_20261020.md). Migration25 is a reviewed Worker-only source extension; frozen Node catalogs and historical qualification retain their own scope. Its adopting candidate requires its own hosted checks.
