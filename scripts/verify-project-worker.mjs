@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { resolve } from "node:path";
 import { build } from "esbuild";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { Log, LogLevel, Miniflare } from "miniflare";
 import { productionWorkerArtifact } from "./production-worker-artifact.mjs";
 import { WORKER_SCHEDULER_SOURCE_CHECKPOINT_ID, WORKER_SCHEDULER_APPLICATION_SCHEMA_SHA256,
@@ -66,6 +67,40 @@ async function jsonRequest(miniflare, path, method, body, headers = {}) {
   });
   const payload = await response.json();
   return { response, payload };
+}
+
+async function verifyArtifactReadiness(miniflare, options) {
+  // Issue an ephemeral identity for this local Worker. The only outbound
+  // request allowed here is the Worker's lookup of our in-memory public key.
+  const issuer = "https://access.invalid";
+  const audience = "artifact-smoke";
+  const { publicKey, privateKey } = await generateKeyPair("RS256");
+  const key = { ...await exportJWK(publicKey), alg: "RS256", kid: randomUUID(), use: "sig" };
+  await miniflare.setOptions({
+    ...options,
+    bindings: { ...options.bindings, AUTH_MODE: "access", ACCESS_TEAM_DOMAIN: issuer, ACCESS_AUD: audience },
+    outboundService: async request => {
+      assert.equal(request.method, "GET");
+      assert.equal(request.url, `${issuer}/cdn-cgi/access/certs`);
+      return Response.json({ keys: [key] });
+    },
+  });
+
+  const health = await miniflare.dispatchFetch("https://app.test/api/health");
+  assert.equal(health.status, 200);
+  assert.deepEqual(await health.json(), { ok: true });
+  for (const path of ["/api/projects/project-scale-smoke", "/api/ready"]) {
+    const anonymous = await miniflare.dispatchFetch(`https://app.test${path}`);
+    assert.equal(anonymous.status, 403, `Anonymous request to ${path}`);
+  }
+  const assertion = await new SignJWT({ email: "reader@artifact.invalid" })
+    .setProtectedHeader({ alg: key.alg, kid: key.kid })
+    .setIssuer(issuer).setAudience(audience).setIssuedAt().setExpirationTime("2m").sign(privateKey);
+  const ready = await miniflare.dispatchFetch("https://app.test/api/ready", {
+    headers: { "cf-access-jwt-assertion": assertion },
+  });
+  assert.equal(ready.status, 200);
+  assert.deepEqual(await ready.json(), { ok: true });
 }
 
 const geometry = { x: 0, y: 0, width: 320, height: 180, zIndex: 0 };
@@ -172,9 +207,6 @@ try {
   assert.deepEqual(fullExport.artifacts.retiredFields.value.runStepCommentsBody, { presentInSourceSchema: false, complete: false, sourceRowCount: fullExport.tables.run_step_comments.length, values: [] });
 
   if (artifact) {
-    const health = await miniflare.dispatchFetch("https://app.test/api/health");
-    assert.equal(health.status, 200);
-    assert.deepEqual(await health.json(), { ok: true });
     const html = await readFile(resolve(artifact.assets.directory, "index.html"), "utf8");
     const spa = await miniflare.dispatchFetch("https://app.test/projects/artifact-smoke", { headers: { accept: "text/html" } });
     assert.equal(spa.status, 200);
@@ -457,14 +489,8 @@ try {
   assert(scaleSnapshot.references.every((reference) => reference.resolution.resolution === "resolved"));
 
   if (artifact) {
-    // Runtime bindings are deliberately local; never reuse deployment secrets or
-    // resource IDs. Verify the built API still enforces the Access boundary.
-    await miniflare.setOptions({ ...miniflareOptions, bindings: {
-      AUTH_MODE: "access", ACCESS_TEAM_DOMAIN: "https://access.invalid", ACCESS_AUD: "artifact-smoke",
-    } });
-    const unauthenticated = await miniflare.dispatchFetch("https://app.test/api/projects/project-scale-smoke");
-    assert.equal(unauthenticated.status, 403);
-    console.log("Production Worker + assets passed: API health, SPA fallback, JavaScript asset, Access rejection, and 201 distinct references.");
+    await verifyArtifactReadiness(miniflare, miniflareOptions);
+    console.log("Production Worker + assets passed: API health, authenticated local D1 readiness, SPA fallback, JavaScript asset, Access rejection, and 201 distinct references.");
   }
 
   console.log("Project Worker/D1 smoke passed: middleware, generic asset upload/deduplication, retry idempotency, rollback, reference registration, attachment media, snapshot, conflict, and lifecycle.");

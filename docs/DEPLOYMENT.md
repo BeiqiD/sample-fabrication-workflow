@@ -84,7 +84,10 @@ On non-`main` pushes and pull requests targeting `main` or
 also runs a read-only `deployment-rehearsal` job. It builds once with synthetic
 Cloudflare identifiers, checks the generated configuration against the built
 Worker, exercises that artifact with isolated local D1 and R2, and gives the
-same artifact to Wrangler with `--dry-run`. The job needs no Cloudflare secret.
+same artifact to Wrangler with `--dry-run`. The built Worker must serve
+`/api/health`, reject anonymous requests to `/api/ready`, and return
+`{"ok":true}` to a signed local test identity on `/api/ready`. The ephemeral key
+and the local database stay within the job. No Cloudflare secret is required.
 Workers Builds owns publication to the configured branch's Worker. Confirm the
 serving version and authenticated readiness after publication.
 
