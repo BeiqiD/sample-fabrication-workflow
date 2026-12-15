@@ -2,7 +2,10 @@ import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { referenceTestDatabase, SqliteD1Database } from "../reference-test-support";
 import { registerLegacyInventory } from "./legacy-inventory";
-import { MAX_LIVE_CONSUMER_SOURCE_KEY_BYTES, MAX_LIVE_CONSUMER_SOURCE_ROWS, readFileConsumerBaseline, type LiveConsumerDatabase, type LiveConsumerKey } from "./live-consumer-baseline";
+import {
+  liveConsumerMetadataSql, MAX_LIVE_CONSUMER_PAGE_BYTES, MAX_LIVE_CONSUMER_SOURCE_KEY_BYTES,
+  MAX_LIVE_CONSUMER_SOURCE_ROWS, readFileConsumerBaseline, type LiveConsumerDatabase, type LiveConsumerKey,
+} from "./live-consumer-baseline";
 
 const NOW = "2026-09-25T12:00:00.000Z";
 const HASH = "a".repeat(64);
@@ -126,15 +129,36 @@ describe("bounded live consumer metadata baseline", () => {
   });
 
   it("enforces installation source qualification caps before metadata hydration", { timeout: 20_000 }, async () => {
-    const a = fixture();
-    a.sql.exec("BEGIN");
-    for (let index = 0; index <= MAX_LIVE_CONSUMER_SOURCE_ROWS; index++) {
-      a.imported(`i${index}`, null);
+    const page = (local: SqliteD1Database) =>
+      local.compiledStatement(liveConsumerMetadataSql(1)).get(0, "", "", "", "", 2, 1, MAX_LIVE_CONSUMER_PAGE_BYTES)!;
+    const rows = fixture();
+    // The migrations already seed source rows, even in an empty installation.
+    const seeded = page(rows.local);
+    const importsAtLimit = MAX_LIVE_CONSUMER_SOURCE_ROWS - Number(seeded.source_row_count);
+    rows.sql.exec("BEGIN");
+    rows.imported("i0");
+    for (let index = 1; index < importsAtLimit; index++) {
+      rows.imported(`i${index}`, null);
     }
-    a.sql.exec("COMMIT");
-    await expect(readFileConsumerBaseline(a.db)).rejects.toThrow(/source row bound/);
-    const b = fixture();
-    b.sql.prepare("INSERT INTO events(id,sample_id,kind,metadata_json,created_at) VALUES('large','s','image',?,?)").run(JSON.stringify({ body: "x".repeat(MAX_LIVE_CONSUMER_SOURCE_KEY_BYTES) }), NOW);
-    await expect(readFileConsumerBaseline(b.db)).rejects.toThrow(/source key byte bound/);
+    expect(page(rows.local)).toMatchObject({ source_row_count: MAX_LIVE_CONSUMER_SOURCE_ROWS, record_count: 1 });
+    for (let index = importsAtLimit; index <= MAX_LIVE_CONSUMER_SOURCE_ROWS; index++) {
+      rows.imported(`i${index}`, null);
+    }
+    rows.sql.exec("COMMIT");
+    await expect(readFileConsumerBaseline(rows.db)).rejects.toThrow(/source row bound/);
+
+    const bytes = fixture();
+    // The event contributes its ID, asset key and metadata as UTF-8 bytes.
+    const padding = MAX_LIVE_CONSUMER_SOURCE_KEY_BYTES - Number(seeded.source_key_bytes) - Buffer.byteLength('largekey{"body":""}');
+    bytes.sql.prepare("INSERT INTO events(id,sample_id,kind,asset_key,metadata_json,created_at) VALUES('large','s','image','key',?,?)")
+      .run(JSON.stringify({ body: "x".repeat(padding) }), NOW);
+    expect(page(bytes.local)).toMatchObject({ source_key_bytes: MAX_LIVE_CONSUMER_SOURCE_KEY_BYTES, record_count: 1 });
+    bytes.imported("i", null); // One additional byte, without adding a visible slot.
+    await expect(readFileConsumerBaseline(bytes.db)).rejects.toThrow(/source key byte bound/);
+
+    // SQL itself must withhold metadata for both over-limit sources.
+    for (const { local } of [rows, bytes]) {
+      expect(page(local)).toMatchObject({ page_count: 0, record_count: 0, payload_bytes: 0, records_json: "[]" });
+    }
   });
 });
