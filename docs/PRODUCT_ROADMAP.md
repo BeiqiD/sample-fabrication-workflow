@@ -5,8 +5,9 @@ reuses one SQLite statement per fixture for all 20,001 imports. The single
 snapshot query checks the combined inventory once to stay within SQLite 3.54's
 cursor limit. Tests cover the inclusive row and byte limits and empty payloads
 on overflow within the original 20-second deadline. The deployment rehearsal
-checks the release build, binding agreement, built Worker and Wrangler dry run
-on branch pushes and pull requests covered by Verify. The delivery branch also
+checks binding agreement, signed D1 readiness, workbook import, sample evidence
+and ZIP readback on the release build before Wrangler's dry run. It runs on
+branch pushes and pull requests covered by Verify. The delivery branch also
 runs the existing browser recovery, two-version handover and populated migration
 checks on changes to their watched paths. Track the actual serving
 version and authenticated acceptance through the development runbook.

@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   deployment-rehearsal:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -48,6 +48,14 @@ jobs:
 
       - name: Exercise the built Worker with isolated local D1 and R2
         run: npm run verify:project-worker-artifact
+
+      - name: Verify signed workbook import, sample evidence and ZIP download in Chrome
+        run: |
+          chrome="$(command -v google-chrome || command -v google-chrome-stable)"
+          tools="$RUNNER_TEMP/deployment-browser"
+          npm install --prefix "$tools" --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright-core@1.57.0
+          CHROMIUM_PATH="$chrome" PLAYWRIGHT_MODULE_PATH="$tools/node_modules/playwright-core" \
+            node scripts/qa/phase5f/browser-deployment.mjs
 
       - name: Rehearse the Wrangler upload with the same artifact
         run: npm run deploy:remote -- --dry-run

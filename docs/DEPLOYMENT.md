@@ -91,6 +91,23 @@ and the local database stay within the job. No Cloudflare secret is required.
 Workers Builds owns publication to the configured branch's Worker. Confirm the
 serving version and authenticated readiness after publication.
 
+The [browser check](../scripts/qa/phase5f/browser-deployment.mjs) runs the
+checklist in section 5 on that bundle before the dry run. It uses a synthetic
+workbook and a signed loopback session. It verifies preview and confirmation,
+sample comments, WebP conversion, external links, disabled original-file upload
+on an unconfigured installation, and the actual downloaded ZIP. The test
+compares its contents against the API manifest and the original workbook bytes.
+To repeat it locally after a rehearsal build, set `CHROMIUM_PATH` to the
+installed browser and `PLAYWRIGHT_MODULE_PATH` to the `playwright-core@1.57.0`
+package directory. Use Node 24 and Python 3.
+
+```sh
+node scripts/verify-deployment-bootstrap.mjs
+npm run verify:project-worker-artifact
+node scripts/qa/phase5f/browser-deployment.mjs
+npm run deploy:remote -- --dry-run
+```
+
 Apply schema changes separately with `npm run db:migrate:remote` before deploying
 a release that needs them. A normal code deployment does not run migrations.
 For a standalone build and deploy, run `npm run deploy`; `deploy:remote` consumes
