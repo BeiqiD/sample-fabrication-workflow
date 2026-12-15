@@ -1,9 +1,14 @@
-name: Phase 5F 200-node native Project
+name: Phase 5F native browser
 
 on:
   workflow_dispatch:
   push:
-    branches: [codex/phase5f-eight-sample-keyboard, codex/phase5f-compare-escape-focus, codex/phase5f-project-250-400-native, codex/phase5f-current-full20]
+    branches:
+      - codex/phase5f-eight-sample-keyboard
+      - codex/phase5f-compare-escape-focus
+      - codex/phase5f-project-250-400-native
+      - codex/phase5f-current-full20
+      - codex/v3-continuous-delivery-20261215
   pull_request:
     branches: [v2/backend-foundation]
     paths:
@@ -22,17 +27,24 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
-      PHASE5F_NATIVE_SCENARIO: ${{ (github.ref == 'refs/heads/codex/phase5f-current-full20' || github.head_ref == 'codex/phase5f-current-full20') && 'full20' || (github.ref == 'refs/heads/codex/phase5f-project-250-400-native' || github.head_ref == 'codex/phase5f-project-250-400-native') && 'large250' || (github.ref == 'refs/heads/codex/phase5f-compare-escape-focus' || github.head_ref == 'codex/phase5f-compare-escape-focus') && 'compareEscape' || (github.ref == 'refs/heads/codex/phase5f-eight-sample-keyboard' || github.head_ref == 'codex/phase5f-eight-sample-keyboard') && 'eightSamples' || 'large200' }}
+      # Delivery pushes run the cross-page matrix. Keep the original PR scenarios.
+      PHASE5F_NATIVE_SCENARIO: >-
+        ${{ (github.ref == 'refs/heads/codex/v3-continuous-delivery-20261215' ||
+             github.ref == 'refs/heads/codex/phase5f-current-full20' || github.head_ref == 'codex/phase5f-current-full20') && 'full20' ||
+            (github.ref == 'refs/heads/codex/phase5f-project-250-400-native' || github.head_ref == 'codex/phase5f-project-250-400-native') && 'large250' ||
+            (github.ref == 'refs/heads/codex/phase5f-compare-escape-focus' || github.head_ref == 'codex/phase5f-compare-escape-focus') && 'compareEscape' ||
+            (github.ref == 'refs/heads/codex/phase5f-eight-sample-keyboard' || github.head_ref == 'codex/phase5f-eight-sample-keyboard') && 'eightSamples' ||
+            'large200' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24.19.0
           cache: npm
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
       - name: Install repository dependencies
@@ -61,7 +73,7 @@ jobs:
           python3 scripts/qa/phase5f/run-large-project-ci.py --source "$GITHUB_WORKSPACE" --root "$PHASE5F_NATIVE_ROOT" --physical-python-tools "$PHASE5F_NATIVE_ROOT/python-tools" --scenario "$PHASE5F_NATIVE_SCENARIO"
       - name: Retain original receipts and browser result
         if: ${{ always() && env.PHASE5F_NATIVE_ROOT != '' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: phase5f-${{ env.PHASE5F_NATIVE_SCENARIO == 'full20' && 'current-full20' || env.PHASE5F_NATIVE_SCENARIO == 'large250' && 'large250-400' || env.PHASE5F_NATIVE_SCENARIO == 'compareEscape' && 'compareEscape' || env.PHASE5F_NATIVE_SCENARIO == 'eightSamples' && 'eightSamples' || 'large200' }}-${{ github.run_id }}-${{ github.run_attempt }}
           if-no-files-found: warn
