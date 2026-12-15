@@ -2,23 +2,32 @@ import assert from "node:assert/strict";
 import { cp, link, lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { after, before, test } from "node:test";
+import { after, mock, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { getPlatformProxy } from "wrangler";
-import { createLocalMigrationRehearsal } from "./rehearse-local-migration-staging.mjs";
 import { migrationSqlHash, normalizeSchema, schemaFingerprint } from "./d1-migration-plan.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const sqlRoot = join(root, "scripts/fixtures/backend-schema");
-let scratch;
+const scratch = await mkdtemp(join(tmpdir(), "wrangler-staging-qualification-"));
 const pending = new Set();
-before(async () => { scratch = await mkdtemp(join(tmpdir(), "wrangler-staging-qualification-")); });
+// Wrangler selects its log file on import. Even local-only proxies register
+// their Worker, so give each test process a private, writable registry.
+const environment = mock.property(process, "env", {
+  ...process.env,
+  WRANGLER_REGISTRY_PATH: join(scratch, "registry"),
+  WRANGLER_LOG_PATH: join(scratch, "wrangler.log"),
+  CLOUDFLARE_CF_FETCH_ENABLED: "false",
+});
 after(async () => {
   // node:test cancellation does not itself await the callback's unfinished I/O.
   // Abort child work first, then drain it before deleting its working directory.
   await Promise.allSettled([...pending]);
-  if (scratch) await rm(scratch, { recursive: true, force: true });
+  environment.mock.restore();
+  await rm(scratch, { recursive: true, force: true });
 });
+const { getPlatformProxy } = await import("wrangler");
+const { createLocalMigrationRehearsal } = await import("./rehearse-local-migration-staging.mjs");
+
 function qualificationTest(name, options, operation) {
   test(name, options, (context) => {
     const work = operation(context);
