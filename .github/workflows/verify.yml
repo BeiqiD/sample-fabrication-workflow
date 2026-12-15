@@ -44,7 +44,9 @@ jobs:
         run: npm run build:deploy
 
       - name: Check the built Worker against the generated D1 and R2 bindings
-        run: node scripts/verify-deployment-bootstrap.mjs
+        run: |
+          node scripts/verify-deployment-bootstrap.mjs
+          node scripts/qa/phase5f/deployment-fingerprint.mjs > "$RUNNER_TEMP/before-smoke.json"
 
       - name: Exercise the built Worker with isolated local D1 and R2
         run: npm run verify:project-worker-artifact
@@ -58,7 +60,18 @@ jobs:
             node scripts/qa/phase5f/browser-deployment.mjs
 
       - name: Rehearse the Wrangler upload with the same artifact
-        run: npm run deploy:remote -- --dry-run
+        run: |
+          out="$(mktemp -d)"
+          npm run deploy:remote -- --dry-run --outdir "$out"
+          node scripts/qa/phase5f/deployment-fingerprint.mjs "$out" > "$RUNNER_TEMP/deployment-rehearsal.json"
+          cmp "$RUNNER_TEMP/before-smoke.json" "$RUNNER_TEMP/deployment-rehearsal.json"
+
+      - name: Preserve the verified deployment checksums
+        uses: actions/upload-artifact@v4
+        with:
+          name: deployment-rehearsal
+          path: ${{ runner.temp }}/deployment-rehearsal.json
+          if-no-files-found: error
 
   verify:
     runs-on: ubuntu-latest

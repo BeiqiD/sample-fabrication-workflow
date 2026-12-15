@@ -19,9 +19,10 @@ their current minor versions. Scoped Undici and WebSocket overrides keep
 the pinned Cloudflare toolchain together. Both the full and production-only
 npm audits reported zero findings on the revised lockfile on 2026-12-15.
 
-The deployment rehearsal checks binding agreement, signed D1 readiness, workbook import, sample evidence
-and ZIP readback on the release build before Wrangler's dry run. It runs on
-branch pushes and pull requests covered by Verify. The delivery branch also
+The deployment rehearsal checks binding agreement, signed D1 readiness,
+workbook import, sample evidence and ZIP readback on the release build.
+It compares the prepared Worker bytes and records checksums for the build
+on branch pushes and pull requests covered by Verify. The delivery branch also
 runs the existing browser recovery, two-version handover and populated migration
 checks on changes to their watched paths. Track the actual serving
 version and authenticated acceptance through the development runbook.

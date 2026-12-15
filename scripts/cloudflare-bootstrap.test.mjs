@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
 import { test } from "node:test";
+import { deploymentFingerprint } from "./qa/phase5f/deployment-fingerprint.mjs";
 import { assertDeploymentBootstrapAgreement, cloudflareR2Namespace, installedWranglerWhoami, localInstallationId,
   localR2Namespace, resolveCloudflareAccountId, verifyDeploymentBootstrap } from "./lib/cloudflare-bootstrap.mjs";
 
@@ -146,6 +147,39 @@ test("pre-migration guard admits the exact separately configured recovery databa
     await writeFile(resolve(root, "dist/test-worker/wrangler.json"), JSON.stringify({ ...config, no_bundle: true }));
     await verifyDeploymentBootstrap(root);
   } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("deployment rehearsal checks the prepared module and detects client and binding drift", async t => {
+  const root = await mkdtemp(resolve(tmpdir(), "deployment-build-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const save = (file, bytes) => writeFile(resolve(root, file), bytes);
+  for (const dir of [".wrangler/deploy", "dist/worker", "dist/client/assets", "prepared"]) {
+    await mkdir(resolve(root, dir), { recursive: true });
+  }
+  await save("package-lock.json", "{}");
+  await save(".wrangler/deploy.jsonc", "private-binding");
+  await save(".wrangler/deploy/config.json", JSON.stringify({ configPath: "../../dist/worker/wrangler.json" }));
+  await save("dist/worker/wrangler.json", JSON.stringify({
+    main: "entry.js", no_bundle: true,
+    assets: { directory: "../client", not_found_handling: "single-page-application", run_worker_first: ["/api/*"] },
+  }));
+  await save("dist/worker/entry.js", "worker");
+  await save("dist/client/index.html", "index");
+  await save("dist/client/assets/chunk.js", "chunk");
+  await save("prepared/entry.js", "worker");
+  const prepared = resolve(root, "prepared");
+  const original = await deploymentFingerprint(root);
+  assert.deepEqual(await deploymentFingerprint(root, prepared), original);
+  assert.equal(original.clientFiles, 2);
+  assert(!JSON.stringify(original).includes("private-binding"));
+  await save("prepared/entry.js", "stale");
+  await assert.rejects(deploymentFingerprint(root, prepared), /different Worker bytes/);
+  await save("dist/client/assets/chunk.js", "other");
+  const changed = await deploymentFingerprint(root);
+  assert.notEqual(changed.clientSha256, original.clientSha256);
+  assert.notEqual(changed.buildSha256, original.buildSha256);
+  await save(".wrangler/deploy.jsonc", "other-binding");
+  assert.notEqual((await deploymentFingerprint(root)).buildSha256, changed.buildSha256);
 });
 
 test("recovery generator rejects partial settings and source aliases without provisioning", async () => {

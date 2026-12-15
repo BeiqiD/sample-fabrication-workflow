@@ -91,6 +91,15 @@ and the local database stay within the job. No Cloudflare secret is required.
 Workers Builds owns publication to the configured branch's Worker. Confirm the
 serving version and authenticated readiness after publication.
 
+Before the smoke tests, the job fingerprints the complete build directory,
+the generated configuration and redirect, and the npm lockfile. After the
+dry run it checks the Worker module in Wrangler's fresh output directory
+against the tested file and compares both fingerprints. The successful
+`deployment-rehearsal` artifact contains the commit, SHA-256 checksums and
+client file count. It contains no bindings or application data. Treat it as
+evidence of a local rehearsal on the runner. It cannot identify the version
+serving traffic on Cloudflare.
+
 The [browser check](../scripts/qa/phase5f/browser-deployment.mjs) runs the
 checklist in section 5 on that bundle before the dry run. It uses a synthetic
 workbook and a signed loopback session. It verifies preview and confirmation,
@@ -102,10 +111,14 @@ installed browser and `PLAYWRIGHT_MODULE_PATH` to the `playwright-core@1.57.0`
 package directory. Use Node 24 and Python 3.
 
 ```sh
+out="$(mktemp -d)"
 node scripts/verify-deployment-bootstrap.mjs
+node scripts/qa/phase5f/deployment-fingerprint.mjs > "$out/before.json"
 npm run verify:project-worker-artifact
 node scripts/qa/phase5f/browser-deployment.mjs
-npm run deploy:remote -- --dry-run
+npm run deploy:remote -- --dry-run --outdir "$out/prepared"
+node scripts/qa/phase5f/deployment-fingerprint.mjs "$out/prepared" > "$out/after.json"
+cmp "$out/before.json" "$out/after.json"
 ```
 
 Apply schema changes separately with `npm run db:migrate:remote` before deploying
