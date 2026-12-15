@@ -23,9 +23,13 @@ const hash: Sha256Factory = () => {
   return { async write(bytes) { value.update(bytes); }, async finish() { return value.digest("hex"); }, async abort() {} };
 };
 
-function fixture(purposes = ["embedded_content"], byteSize = data.length) {
-  const sql = openDatabase(); databases.push(sql);
-  const triggers = sql.prepare("SELECT name,sql FROM sqlite_schema WHERE type='trigger'").all() as { name: string; sql: string }[];
+function seedFiles(sql: ReturnType<typeof openDatabase>, purposes: string[], byteSize: number) {
+  // Leave unrelated triggers in place. Restore the touched tables' triggers
+  // in their original creation order before any job operation can run.
+  const triggers = sql.prepare(`SELECT name,sql FROM sqlite_schema WHERE type='trigger' AND tbl_name IN (
+    'file_authority_control','file_authority_runtime_guard','file_job_runtime_guard','storage_profiles','storage_profile_runtime',
+    'files','file_locations','file_location_publications','file_publications'
+  ) ORDER BY rowid`).all() as { name: string; sql: string }[];
   triggers.forEach(trigger => sql.exec(`DROP TRIGGER "${trigger.name.replaceAll('"', '""')}"`));
   const now = new Date().toISOString();
   sql.prepare("UPDATE file_authority_control SET mode='active',activated_at=?,updated_at=?").run(now, now);
@@ -36,18 +40,32 @@ function fixture(purposes = ["embedded_content"], byteSize = data.length) {
       .run(profile, JSON.stringify({ kind: "cloudflare-r2", accountId: "a".repeat(32), bucketName: `fixture-${profile}` }), now);
     sql.prepare("INSERT INTO storage_profile_runtime VALUES(?,'read_write',?,?,NULL)").run(profile, now, now);
   }
+  const insertFile = sql.prepare("INSERT INTO files(id,purpose,access_scope,expected_byte_size,expected_sha256,state,created_at) VALUES(?,?,'system',?,?,'unresolved',?)");
+  const insertLocation = sql.prepare("INSERT INTO file_locations(id,file_id,storage_profile_id,object_key,state,created_at) VALUES(?,?,'source',?,'unresolved',?)");
+  const publishLocation = sql.prepare("INSERT INTO file_location_publications VALUES(?,?,'source',?,?,?,'full_read_sha256','fixture',?,?)");
+  const publishFile = sql.prepare("INSERT INTO file_publications VALUES(?,?,'system',?,?,?,'ready',?,NULL)");
   purposes.forEach((purpose, index) => {
     const file = `file-${index}`, location = `source-${index}`;
-    sql.prepare("INSERT INTO files(id,purpose,access_scope,expected_byte_size,expected_sha256,state,created_at) VALUES(?,?,'system',?,?,'unresolved',?)")
-      .run(file, purpose, byteSize, SHA, now);
-    sql.prepare("INSERT INTO file_locations(id,file_id,storage_profile_id,object_key,state,created_at) VALUES(?,?,'source',?,'unresolved',?)")
-      .run(location, file, `original/${index}`, now);
-    sql.prepare(`INSERT INTO file_location_publications VALUES(?,?,'source',?,?,?,'full_read_sha256','fixture',?,?)`)
-      .run(location, file, `original/${index}`, byteSize, SHA, now, now);
-    sql.prepare("INSERT INTO file_publications VALUES(?,?,'system',?,?,?,'ready',?,NULL)")
-      .run(file, purpose, byteSize, SHA, location, now);
+    insertFile.run(file, purpose, byteSize, SHA, now);
+    insertLocation.run(location, file, `original/${index}`, now);
+    publishLocation.run(location, file, `original/${index}`, byteSize, SHA, now, now);
+    publishFile.run(file, purpose, byteSize, SHA, location, now);
   });
   triggers.forEach(trigger => sql.exec(trigger.sql));
+}
+
+function fixture(purposes = ["embedded_content"], byteSize = data.length) {
+  const sql = openDatabase(); databases.push(sql);
+  // A file-backed copy would otherwise commit every DDL and seed statement.
+  // Job acceptance, dispatch, failure injection and GC keep their own transactions.
+  sql.exec("BEGIN");
+  try {
+    seedFiles(sql, purposes, byteSize);
+    sql.exec("COMMIT");
+  } catch (error) {
+    if (sql.isTransaction) sql.exec("ROLLBACK");
+    throw error;
+  }
   const db = new SqliteD1Database(sql) as unknown as D1Database;
   const repository = new SqlFileJobRepository(d1FileJobDatabase(db), () => new Date(), () => crypto.randomUUID());
   const objects = new Map<string, Uint8Array<ArrayBuffer>>(), requests: string[] = [];
@@ -90,9 +108,14 @@ function fixture(purposes = ["embedded_content"], byteSize = data.length) {
 }
 
 describe("persisted bounded File migration kernel", () => {
-  it("gives independent databases fresh research and recovery identities", () => {
-    const first = openDatabase(); databases.push(first);
+  it("preserves all triggers after seeding and gives each database fresh research and recovery identities", () => {
+    const first = fixture().sql;
     const second = openDatabase(); databases.push(second);
+    const triggers = (db: typeof first) => db.prepare("SELECT tbl_name,name,sql FROM sqlite_schema WHERE type='trigger' ORDER BY tbl_name,rowid").all();
+    expect(first.isTransaction).toBe(false);
+    expect(triggers(first)).toEqual(triggers(second));
+    expect(first.prepare("SELECT count(*) n FROM files").get()!.n).toBe(1);
+    expect(second.prepare("SELECT count(*) n FROM files").get()!.n).toBe(0);
     const identities = (db: typeof first) => db.prepare(`SELECT p.installation_id AS research,
       r.installation_id AS recovery,r.incarnation FROM research_package_source_identity p,system_recovery_runtime r`).get()!;
     const a = identities(first), b = identities(second);

@@ -18,10 +18,24 @@ whole-file and split-SQL comparison still replays both chains directly.
 
 The tests check that writes, admissions and uploaded bytes stay isolated
 and that installation identifiers and recovery incarnations differ.
-The focused runs passed all 66 cases on both Node 24.19.0 and 24.22.3.
+The initial focused runs passed all 66 cases on both Node 24.19.0 and 24.22.3.
 The longest observed case took 3.84 and 3.68 seconds respectively.
 These individual timings exclude file setup and vary with host load.
-Run the focused checks with the project dependencies installed.
+
+The [hosted run at 0230be8](https://github.com/BeiqiD/sample-fabrication-workflow/actions/runs/49612029293/job/152783669133)
+then timed out in two File migration cases. The file-backed fixture committed
+each trigger change and insert individually. It now seeds the nine affected
+tables in one transaction and reinstalls their 48 triggers in creation order.
+All 775 triggers are present when the transaction commits. Job admission,
+dispatch, concurrency and cleanup still run outside the fixture transaction.
+
+With a disk-backed temporary directory on Node 24.22.3, preparing 101 Files
+on the same migrated database image took 5.79 seconds before and 53 ms after
+the change. The comparison used the same clock and verified the schema,
+typed rows, rowids, trigger order per table, integrity and foreign keys.
+The full 26-case migration suite passed with a longest case of 1.53 seconds
+on that host. To include filesystem costs in the focused checks, set
+`TMPDIR` to a private directory on disk before running the command.
 
 ```sh
 npx vitest run --maxWorkers=1 worker/uploads/native-file-ingress.test.ts \
