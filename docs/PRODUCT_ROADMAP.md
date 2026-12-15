@@ -7,7 +7,14 @@ cursor limit. Tests cover the inclusive row and byte limits and empty payloads
 on overflow within the original 20-second deadline. The orphan ledger uses
 fixed R2 and managed storage predicates to avoid recompiling the retention
 query for each of the 100 candidates. Both stores keep their own recovery
-holds even when their object keys match. The deployment rehearsal
+holds even when their object keys match.
+
+The [research package snapshot](./FP4_RESEARCH_PACKAGES.md#selective-snapshot-queries)
+uses role-specific traversal to stay within both SQLite 3.54 and native D1
+query limits. Preview now makes six reads in one primary batch. Capture
+retains its atomic File holds and the existing 1,200-record limit.
+
+The deployment rehearsal
 checks binding agreement, signed D1 readiness, workbook import, sample evidence
 and ZIP readback on the release build before Wrangler's dry run. It runs on
 branch pushes and pull requests covered by Verify. The delivery branch also
