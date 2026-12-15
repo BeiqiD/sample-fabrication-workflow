@@ -71,13 +71,20 @@ describe("system backup source retention", () => {
     expect(f.sql.prepare("SELECT state FROM blob_gc_ledger").get()).toMatchObject({ state: "deleting" });
   });
 
-  it("keeps store and provider identity distinct for the same object key", async () => {
-    const f = fixture(), locator = source(f, "r2");
-    hold(f, { ...locator, storeKind: "managed", provider: "switchdrive" });
+  it.each(["r2", "managed"] as const)("marks only the unheld %s copy of a shared object key", async storeKind => {
+    const f = fixture(), locator = source(f, storeKind);
+    const retained = source(f, storeKind === "r2" ? "managed" : "r2");
+    hold(f, retained);
     expect(await isBlobReachable(f.db as unknown as D1Database, locator)).toBe(false);
+    expect(await isBlobReachable(f.db as unknown as D1Database, retained)).toBe(true);
     expect((await collectBlobGarbage(f.dependencies, NOW)).orphanCandidatesMarked).toBe(1);
-    expect((await collectBlobGarbage(f.dependencies, new Date(NOW.getTime() + 7 * 86400000))).imageDeleted).toBe(1);
+    expect(f.sql.prepare("SELECT store_kind, provider, object_key, state FROM blob_gc_ledger").all()).toEqual([
+      { store_kind: storeKind, provider: locator.provider, object_key: locator.objectKey, state: "orphaned" },
+    ]);
+    const result = await collectBlobGarbage(f.dependencies, new Date(NOW.getTime() + 7 * 86400000));
+    expect(result[storeKind === "r2" ? "imageDeleted" : "managedDeleted"]).toBe(1);
     expect(f.remove).toHaveBeenCalledExactlyOnceWith(locator);
+    expect(await isBlobReachable(f.db as unknown as D1Database, retained)).toBe(true);
   });
 
   it("retains historical behavior but fails closed when recovery is configured without its hold table", async () => {

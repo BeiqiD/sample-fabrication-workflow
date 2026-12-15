@@ -46,28 +46,35 @@ export async function isBlobReachable(db: D1Database, locator: BlobLocator) {
   return Boolean(row);
 }
 
+// Binding the store kind in the retention view makes SQLite 3.54 recompile
+// the statement for every candidate. Each source supplies the same fixed
+// literal for the ledger, live references and recovery holds.
+const orphanSources = {
+  r2: {
+    kind: "'r2'", source: "assets b", provider: "'r2'", key: "b.r2_key",
+    status: "(b.status = 'ready' OR (b.status IN ('pending', 'failed') AND b.import_id IS NULL))",
+  },
+  managed: {
+    kind: "'managed'", source: "managed_storage_objects b", provider: "b.provider", key: "b.object_key",
+    status: "b.status IN ('ready', 'orphaned', 'failed')",
+  },
+} as const;
+
 function orphanInsertSql(storeKind: BlobLocator["storeKind"], recoveryInstalled: boolean) {
-  const source = storeKind === "r2"
-    ? `assets b`
-    : `managed_storage_objects b`;
-  const provider = storeKind === "r2" ? `'r2'` : `b.provider`;
-  const key = storeKind === "r2" ? `b.r2_key` : `b.object_key`;
-  const status = storeKind === "r2"
-    ? `(b.status = 'ready' OR (b.status IN ('pending', 'failed') AND b.import_id IS NULL))`
-    : `b.status IN ('ready', 'orphaned', 'failed')`;
+  const { kind, source, provider, key, status } = orphanSources[storeKind];
   return `INSERT INTO blob_gc_ledger (
       store_kind, provider, object_key, blob_record_id, state, operation_id,
       orphaned_at, deletion_started_at, deleted_at, attempt_count, last_error, updated_at
     )
-    SELECT ?, ${provider}, ${key}, b.id, 'orphaned', ?, ?, NULL, NULL, 0, NULL, ?
+    SELECT ${kind}, ${provider}, ${key}, b.id, 'orphaned', ?, ?, NULL, NULL, 0, NULL, ?
     FROM ${source}
     WHERE ${key} = ? AND ${status} AND b.created_at <= ?
       AND NOT EXISTS (
         SELECT 1 FROM blob_retention_edges bre
-        WHERE bre.store_kind = ? AND bre.provider = ${provider}
+        WHERE bre.store_kind = ${kind} AND bre.provider = ${provider}
           AND bre.object_key = ${key}
       )
-      AND ${recoveryTupleUnheldSql(recoveryInstalled, `'${storeKind}'`, provider, key)}
+      AND ${recoveryTupleUnheldSql(recoveryInstalled, kind, provider, key)}
     ON CONFLICT(store_kind, provider, object_key) DO UPDATE SET
       blob_record_id = excluded.blob_record_id,
       operation_id = excluded.operation_id,
@@ -89,13 +96,11 @@ export async function markOrphanCandidate(
   const recoveryInstalled = Boolean(await recoveryHoldsInstalled(db));
   const registrationCutoff = new Date(now.getTime() - BLOB_REGISTRATION_GRACE_MS).toISOString();
   const insert = db.prepare(orphanInsertSql(locator.storeKind, recoveryInstalled)).bind(
-    locator.storeKind,
     operationId,
     timestamp,
     timestamp,
     locator.objectKey,
     registrationCutoff,
-    locator.storeKind,
   );
   if (locator.storeKind === "r2") {
     const result = await insert.run();
