@@ -6,10 +6,22 @@ import { hash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { basename, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { productionWorkerArtifact } from "../../production-worker-artifact.mjs";
+import { productionWorkerBuild } from "../../production-worker-artifact.mjs";
+
+// Vite writes this checkout's absolute path into two fields. Verify both
+// before making them relative. A copied or redirected configuration must fail.
+function portableConfig(root, bytes) {
+  const config = JSON.parse(bytes);
+  const generated = ".wrangler/deploy.jsonc";
+  for (const key of ["configPath", "userConfigPath"]) {
+    assert.equal(config[key], resolve(root, generated), "Unexpected Vite deployment configuration path");
+    config[key] = generated;
+  }
+  return JSON.stringify(config);
+}
 
 export async function deploymentFingerprint(root, output) {
-  const { scriptPath, assets } = await productionWorkerArtifact(root);
+  const { configPath, artifact: { scriptPath, assets } } = await productionWorkerBuild(root);
   const sha256 = bytes => hash("sha256", bytes);
   const files = new Map();
   const inputs = [".wrangler/deploy/config.json", ".wrangler/deploy.jsonc", "package-lock.json"];
@@ -18,7 +30,12 @@ export async function deploymentFingerprint(root, output) {
     assert(entry.isFile(), "Expected regular files in the deployment build");
     inputs.push(relative(root, join(entry.parentPath, entry.name)));
   }
-  for (const name of inputs.sort()) files.set(name, sha256(await readFile(resolve(root, name))));
+  for (const name of inputs.sort()) {
+    const path = resolve(root, name);
+    const bytes = await readFile(path);
+    files.set(name, sha256(path === configPath ? portableConfig(root, bytes) : bytes));
+  }
+  assert(files.has(relative(root, configPath)), "Missing built Worker configuration");
 
   const worker = relative(root, scriptPath);
   const workerSha256 = files.get(worker);

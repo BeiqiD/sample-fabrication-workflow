@@ -4,7 +4,7 @@ import { dirname, isAbsolute, relative, resolve } from "node:path";
 
 // Follow the same Vite-generated redirect Wrangler deploy consumes. Never guess
 // a Worker name, copy a remote binding, or rebuild the application for this check.
-export async function productionWorkerArtifact(root) {
+export async function productionWorkerBuild(root) {
   const redirectPath = resolve(root, ".wrangler/deploy/config.json");
   const redirect = JSON.parse(await readFile(redirectPath, "utf8"));
   assert.equal(redirect.auxiliaryWorkers?.length ?? 0, 0, "Artifact smoke supports the single-Worker runtime");
@@ -15,7 +15,7 @@ export async function productionWorkerArtifact(root) {
   assert.equal(config.no_bundle, true, "Expected a built Worker with no_bundle");
   assert.equal(config.assets?.not_found_handling, "single-page-application");
   assert.deepEqual(config.assets?.run_worker_first, ["/api/*"]);
-  return {
+  const artifact = {
     scriptPath: resolve(dirname(configPath), config.main),
     compatibilityDate: config.compatibility_date,
     compatibilityFlags: config.compatibility_flags,
@@ -25,4 +25,9 @@ export async function productionWorkerArtifact(root) {
       assetConfig: { not_found_handling: config.assets.not_found_handling },
     },
   };
+  return { configPath, artifact };
+}
+
+export async function productionWorkerArtifact(root) {
+  return (await productionWorkerBuild(root)).artifact;
 }

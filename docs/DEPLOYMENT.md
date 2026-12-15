@@ -96,9 +96,17 @@ the generated configuration and redirect, and the npm lockfile. After the
 dry run it checks the Worker module in Wrangler's fresh output directory
 against the tested file and compares both fingerprints. The successful
 `deployment-rehearsal` artifact contains the commit, SHA-256 checksums and
-client file count. It contains no bindings or application data. Treat it as
-evidence of a local rehearsal on the runner. It cannot identify the version
-serving traffic on Cloudflare.
+client file count. It contains no bindings or application data. The Worker
+and lockfile checksums cover the original bytes. The client and build checksums
+cover sorted pairs of relative paths and file digests. For the build checksum,
+the [fingerprint script](../scripts/qa/phase5f/deployment-fingerprint.mjs)
+verifies Vite's `configPath` and `userConfigPath` against this checkout's
+`.wrangler/deploy.jsonc` before serializing the built JSON configuration
+with those two paths relative to the repository. This permits comparison
+between runner workspaces using the same build inputs and synthetic bindings.
+
+Treat the artifact as evidence of a local rehearsal on the runner. Confirm
+the serving version on Cloudflare independently.
 
 The [browser check](../scripts/qa/phase5f/browser-deployment.mjs) runs the
 checklist in section 5 on that bundle before the dry run. It uses a synthetic

@@ -159,10 +159,13 @@ test("deployment rehearsal checks the prepared module and detects client and bin
   await save("package-lock.json", "{}");
   await save(".wrangler/deploy.jsonc", "private-binding");
   await save(".wrangler/deploy/config.json", JSON.stringify({ configPath: "../../dist/worker/wrangler.json" }));
-  await save("dist/worker/wrangler.json", JSON.stringify({
+  const config = checkout => ({
+    configPath: resolve(checkout, ".wrangler/deploy.jsonc"), userConfigPath: resolve(checkout, ".wrangler/deploy.jsonc"),
     main: "entry.js", no_bundle: true,
     assets: { directory: "../client", not_found_handling: "single-page-application", run_worker_first: ["/api/*"] },
-  }));
+  });
+  const built = "dist/worker/wrangler.json";
+  await save(built, JSON.stringify(config(root)));
   await save("dist/worker/entry.js", "worker");
   await save("dist/client/index.html", "index");
   await save("dist/client/assets/chunk.js", "chunk");
@@ -172,6 +175,14 @@ test("deployment rehearsal checks the prepared module and detects client and bin
   assert.deepEqual(await deploymentFingerprint(root, prepared), original);
   assert.equal(original.clientFiles, 2);
   assert(!JSON.stringify(original).includes("private-binding"));
+  const other = await mkdtemp(resolve(tmpdir(), "deployment-second-checkout-"));
+  t.after(() => rm(other, { recursive: true, force: true }));
+  await cp(root, other, { recursive: true });
+  await assert.rejects(deploymentFingerprint(other), /Unexpected Vite/);
+  await writeFile(resolve(other, built), JSON.stringify(config(other)));
+  assert.deepEqual(await deploymentFingerprint(other), original);
+  await writeFile(resolve(other, built), JSON.stringify({ ...config(other), userConfigPath: config(root).userConfigPath }));
+  await assert.rejects(deploymentFingerprint(other), /Unexpected Vite/);
   await save("prepared/entry.js", "stale");
   await assert.rejects(deploymentFingerprint(root, prepared), /different Worker bytes/);
   await save("dist/client/assets/chunk.js", "other");
