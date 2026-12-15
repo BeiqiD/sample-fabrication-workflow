@@ -9,6 +9,11 @@ fixed R2 and managed storage predicates to avoid recompiling the retention
 query for each of the 100 candidates. Both stores keep their own recovery
 holds even when their object keys match.
 
+Four [Worker test suites](./SOURCE_CI_FIXTURE_COST_ACCEPTANCE.md#2026-12-15-delivery-checks)
+reuse verified copies of the empty database through migration `0018`.
+Each copy runs its own later migrations to preserve distinct installation
+identities. The five-second test deadline stays in effect.
+
 The [research package snapshot](./FP4_RESEARCH_PACKAGES.md#selective-snapshot-queries)
 uses role-specific traversal to stay within both SQLite 3.54 and native D1
 query limits. Preview now makes six reads in one primary batch. Capture

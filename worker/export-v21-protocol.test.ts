@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { backup, DatabaseSync } from "node:sqlite";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { unstable_splitSqlQuery as splitSql } from "wrangler";
+import { useReferenceDatabaseCopies } from "../test/pristine-reference-database";
 import type { ExportSchemaObject } from "../shared/contracts/export";
 import { FILE_NATIVE_RUNTIME_SCHEMA_FINGERPRINT_SHA256 } from "../shared/contracts/export-file-native-runtime";
 import { fileShadowSchemaFingerprint } from "../shared/contracts/export-file-shadow";
@@ -27,9 +28,10 @@ const migrationsDirectory = fileURLToPath(new URL("../migrations/", import.meta.
 const generation = "0018_fp2_native_file_runtime.sql";
 const now = "2026-10-02T12:00:00.000Z";
 const databases: DatabaseSync[] = [], directories: string[] = [];
+const openCopy = useReferenceDatabaseCopies();
 const adapter = (sql: DatabaseSync) => new SqliteD1Database(sql) as unknown as D1Database;
-function database(throughMigration = generation) {
-  const sql = referenceTestDatabase({ throughMigration }); databases.push(sql); return sql;
+function database(throughMigration = generation, open = referenceTestDatabase) {
+  const sql = open({ throughMigration }); databases.push(sql); return sql;
 }
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -146,7 +148,7 @@ describe("V21 native File archive generation", () => {
   });
 
   it("packages real native accepted bytes after defaults change and recovers their exact physical provenance while paused", async () => {
-    const f = await nativeAcceptanceFixture(); databases.push(f.sql);
+    const f = await nativeAcceptanceFixture(true, { databaseFactory: openCopy }); databases.push(f.sql);
     const bytes = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10);
     const uploaded = await acceptAndUploadR2Asset(f.env, { actorEmail: f.actor, requestId: crypto.randomUUID(),
       ingress: "ordinary_image", originalName: "native.png", mimeType: "image/png", bytes: bytes.slice().buffer });
@@ -198,11 +200,11 @@ describe("V21 native File archive generation", () => {
 
   it("negotiates exactly V20/V21 and rejects incomplete native generations", async () => {
     for (const [generationName, version] of [["0017_fp2_native_storage_profiles.sql", 20], [generation, 21]] as const) {
-      const sql = database(generationName);
+      const sql = database(generationName, openCopy);
       for (const requested of [20, 21]) expect((await snapshotRoutes.request(`/exports/all?archiveSchema=${requested}&archiveWriter=1`, {}, { DB: adapter(sql) } as Env)).status)
         .toBe(requested === version ? 200 : 409);
     }
-    const sql = database(); sql.exec("DROP TRIGGER file_native_runtime_generation_complete");
+    const sql = database(generation, openCopy); sql.exec("DROP TRIGGER file_native_runtime_generation_complete");
     expect((await snapshotRoutes.request("/exports/all?archiveSchema=21&archiveWriter=1", {}, { DB: adapter(sql) } as Env)).status).toBe(500);
   });
 });

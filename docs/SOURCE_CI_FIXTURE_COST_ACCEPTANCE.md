@@ -1,5 +1,36 @@
 # Source CI fixture cost qualification
 
+## 2026-12-15 delivery checks
+
+An upload test exceeded the default five-second limit on Node 24.22.3
+both in the deployment suite and in a focused run. Earlier loaded runs
+also timed out in the File migration size limit, corrupt registration
+winner and V20/V21 negotiation cases. All four keep their original deadlines.
+
+The [fixture helper](../test/pristine-reference-database.ts) runs the actual
+empty installation through `0018` once per participating test file. Before
+opening independent copies it checks the backup against the live SQLite
+schema, typed rows and rowids. Each case still performs its own admission,
+provider operations and fault injection. Migrations after `0018` run in each
+copy, so research package and recovery installation identifiers are fresh.
+Earlier generations use the original migration path. The independent V21
+whole-file and split-SQL comparison still replays both chains directly.
+
+The tests check that writes, admissions and uploaded bytes stay isolated
+and that installation identifiers and recovery incarnations differ.
+The focused runs passed all 66 cases on both Node 24.19.0 and 24.22.3.
+The longest observed case took 3.84 and 3.68 seconds respectively.
+These individual timings exclude file setup and vary with host load.
+Run the focused checks with the project dependencies installed.
+
+```sh
+npx vitest run --maxWorkers=1 worker/uploads/native-file-ingress.test.ts \
+  worker/blob-integrity-routes.test.ts worker/files/jobs/migration-kernel.test.ts \
+  worker/export-v21-protocol.test.ts worker/reference-test-support.test.ts
+```
+
+## Earlier S3 reader and File-job qualification
+
 This slice removes repeated SQLite fixture setup from the native S3 reader and independent File-job authorization tests. It changes no application, SQL migration, provider operation, authorization decision, test assertion or test deadline. Each case opens a fresh physical database and constructs fresh environment, policy, capability, credential and provider-object state.
 
 ## Source and preserved failures

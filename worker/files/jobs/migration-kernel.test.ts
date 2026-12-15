@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { referenceTestDatabase, SqliteD1Database } from "../../reference-test-support";
+import { useReferenceDatabaseCopies } from "../../../test/pristine-reference-database";
+import { SqliteD1Database } from "../../reference-test-support";
 import { d1FileJobDatabase } from "./d1-repository";
 import { SqlFileJobRepository } from "./sql-repository";
 import { runFileJobStep, runFileJobCleanupStep } from "./migration-kernel";
@@ -14,7 +15,8 @@ import { FILE_JOB_MAX_BYTES, FILE_JOB_STEP_MS } from "../../../shared/contracts/
 
 const data = new TextEncoder().encode("source bytes 验证");
 const SHA = createHash("sha256").update(data).digest("hex");
-const databases: ReturnType<typeof referenceTestDatabase>[] = [];
+const openDatabase = useReferenceDatabaseCopies();
+const databases: ReturnType<typeof openDatabase>[] = [];
 afterEach(() => databases.splice(0).forEach(db => db.close()));
 const hash: Sha256Factory = () => {
   const value = createHash("sha256");
@@ -22,7 +24,7 @@ const hash: Sha256Factory = () => {
 };
 
 function fixture(purposes = ["embedded_content"], byteSize = data.length) {
-  const sql = referenceTestDatabase(); databases.push(sql);
+  const sql = openDatabase(); databases.push(sql);
   const triggers = sql.prepare("SELECT name,sql FROM sqlite_schema WHERE type='trigger'").all() as { name: string; sql: string }[];
   triggers.forEach(trigger => sql.exec(`DROP TRIGGER "${trigger.name.replaceAll('"', '""')}"`));
   const now = new Date().toISOString();
@@ -48,7 +50,7 @@ function fixture(purposes = ["embedded_content"], byteSize = data.length) {
   triggers.forEach(trigger => sql.exec(trigger.sql));
   const db = new SqliteD1Database(sql) as unknown as D1Database;
   const repository = new SqlFileJobRepository(d1FileJobDatabase(db), () => new Date(), () => crypto.randomUUID());
-  const objects = new Map<string, Uint8Array>(), requests: string[] = [];
+  const objects = new Map<string, Uint8Array<ArrayBuffer>>(), requests: string[] = [];
   let admin = true, corrupt = false, lostPutAck = false, missingCandidate = false;
   let beforePut: (() => Promise<void>) | undefined, afterPut: (() => Promise<void>) | undefined;
   const capabilities: FileJobCapabilities = {
@@ -88,6 +90,19 @@ function fixture(purposes = ["embedded_content"], byteSize = data.length) {
 }
 
 describe("persisted bounded File migration kernel", () => {
+  it("gives independent databases fresh research and recovery identities", () => {
+    const first = openDatabase(); databases.push(first);
+    const second = openDatabase(); databases.push(second);
+    const identities = (db: typeof first) => db.prepare(`SELECT p.installation_id AS research,
+      r.installation_id AS recovery,r.incarnation FROM research_package_source_identity p,system_recovery_runtime r`).get()!;
+    const a = identities(first), b = identities(second);
+    for (const key of ["research", "recovery", "incarnation"]) {
+      expect(a[key]).toMatch(/^[0-9a-f]{32}$/);
+      expect(b[key]).toMatch(/^[0-9a-f]{32}$/);
+      expect(a[key]).not.toBe(b[key]);
+    }
+  });
+
   it.each(["administrator", "deadline"] as const)("retains the source when %s admission expires during the final ownership read", async change => {
     const f = fixture(), job = await f.repository.accept(f.input, "admin@example.test");
     let armed = false, elapsed = 0;

@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { useReferenceDatabaseCopies } from "../../test/pristine-reference-database";
 import { sha256Hex } from "../../shared/content-addressing";
 import type { R2UploadIngress } from "../../shared/contracts/r2-upload";
 import type { RunStartPreview } from "../../shared/contracts/types";
@@ -20,10 +21,11 @@ import { acceptAndUploadR2Asset } from "./r2-upload-acceptance";
 const bytes = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10);
 const databases: DatabaseSync[] = [];
 const context = { waitUntil() {}, passThroughOnException() {}, props: {} } as unknown as ExecutionContext;
+const databaseFactory = useReferenceDatabaseCopies();
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); databases.splice(0).forEach(db => db.close()); });
 
 async function fixture(internalNative = true) {
-  const f = await nativeAcceptanceFixture(internalNative); databases.push(f.sql);
+  const f = await nativeAcceptanceFixture(internalNative, { databaseFactory }); databases.push(f.sql);
   const errors: string[] = [], batch = f.db.batch.bind(f.db); let loseAck = false;
   vi.spyOn(f.db, "batch").mockImplementation(async statements => {
     try {
@@ -77,6 +79,20 @@ async function importForm() {
 }
 
 describe("native File accepted ordinary and metrology ingress", () => {
+  it("keeps admitted profiles, samples and uploaded bytes local to one ingress case", async () => {
+    const first = await fixture();
+    await first.ordinary();
+    expect(first.objects.size).toBeGreaterThan(0);
+    const second = await fixture();
+    expect(second.objects.size).toBe(0);
+    expect(second.sql.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
+    expect(second.sql.prepare("SELECT count(*) AS n FROM assets").get()).toEqual({ n: 0 });
+    expect(second.sql.prepare("SELECT count(*) AS n FROM samples WHERE id='sample-native'").get()).toEqual({ n: 1 });
+    expect(second.check.id).not.toBe(first.check.id);
+    expect(second.sql.prepare("SELECT check_id FROM storage_profile_admissions").all()).toEqual([{ check_id: second.check.id }]);
+    expect(first.sql.prepare("SELECT count(*) AS n FROM assets").get()).toEqual({ n: 1 });
+  });
+
   it.each(["ordinary", "metrology"] as const)("publishes %s atomically and replays a lost publication ACK without PUT after defaults change", async kind => {
     const f = await fixture(), requestId = crypto.randomUUID();
     f.loseAck();
