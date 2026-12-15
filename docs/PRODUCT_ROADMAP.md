@@ -9,8 +9,9 @@ fixed R2 and managed storage predicates to avoid recompiling the retention
 query for each of the 100 candidates. Both stores keep their own recovery
 holds even when their object keys match.
 
-Four [Worker test suites](./SOURCE_CI_FIXTURE_COST_ACCEPTANCE.md#2026-12-15-delivery-checks)
+Five [Worker test suites](./SOURCE_CI_FIXTURE_COST_ACCEPTANCE.md#2026-12-15-delivery-checks)
 reuse verified copies of the empty database through migration `0018`.
+FabuBlox also retains the `0017` image for the historical import tests.
 Each copy runs its own later migrations to preserve distinct installation
 identities. The five-second test deadline stays in effect.
 

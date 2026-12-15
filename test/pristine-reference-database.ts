@@ -6,40 +6,47 @@ import { afterAll, beforeAll, expect } from "vitest";
 import { applyReferenceTestMigrations, referenceTestDatabase } from "../worker/reference-test-support";
 import { sqliteFixtureImage } from "./sqlite-fixture-image";
 
-const throughMigration = "0018_fp2_native_file_runtime.sql";
+const storageProfiles = "0017_fp2_native_storage_profiles.sql";
+const nativeFiles = "0018_fp2_native_file_runtime.sql";
+
+async function saveVerifiedImage(source: DatabaseSync, path: string) {
+  const expected = sqliteFixtureImage(source);
+  await backup(source, path);
+  const image = new DatabaseSync(path, { readOnly: true });
+  try {
+    expect(sqliteFixtureImage(image)).toEqual(expected);
+    expect(image.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    expect(image.prepare("PRAGMA quick_check").all()).toEqual([{ quick_check: "ok" }]);
+  } finally { image.close(); }
+}
 
 /** Opt in per suite. Only the empty, deterministic prefix is shared.
  * Replaying the suffix in each copy gives migrations 0020 and 0021 their
  * own installation and recovery identities. Never copy a seeded case. */
-export function useReferenceDatabaseCopies(): typeof referenceTestDatabase {
-  let directory = "", pristine = "", nextCopy = 0;
+export function useReferenceDatabaseCopies({ includeStorageProfiles = false } = {}): typeof referenceTestDatabase {
+  let directory = "", nextCopy = 0;
   beforeAll(async () => {
     directory = mkdtempSync(join(tmpdir(), "reference-prefix-"));
-    pristine = join(directory, "pristine.sqlite");
-    const source = referenceTestDatabase({ throughMigration });
+    const source = referenceTestDatabase({ throughMigration: storageProfiles });
     try {
-      const expected = sqliteFixtureImage(source);
-      await backup(source, pristine);
-      const image = new DatabaseSync(pristine, { readOnly: true });
-      try {
-        expect(sqliteFixtureImage(image)).toEqual(expected);
-        expect(image.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
-        expect(image.prepare("PRAGMA quick_check").all()).toEqual([{ quick_check: "ok" }]);
-      } finally { image.close(); }
+      if (includeStorageProfiles) await saveVerifiedImage(source, join(directory, "profiles.sqlite"));
+      applyReferenceTestMigrations(source, { afterMigration: storageProfiles, throughMigration: nativeFiles });
+      await saveVerifiedImage(source, join(directory, "native.sqlite"));
     } finally { source.close(); }
   });
   afterAll(() => { if (directory) rmSync(directory, { recursive: true, force: true }); });
 
   return (options = {}) => {
-    if (!pristine) throw new Error("The migrated test database is unavailable");
-    if (options.throughMigration !== undefined && options.throughMigration < throughMigration) {
+    if (!directory) throw new Error("The migrated test database is unavailable");
+    const profilesOnly = includeStorageProfiles && options.throughMigration === storageProfiles;
+    if (!profilesOnly && options.throughMigration !== undefined && options.throughMigration < nativeFiles) {
       return referenceTestDatabase(options);
     }
     const path = join(directory, `case-${nextCopy++}.sqlite`);
-    copyFileSync(pristine, path);
+    copyFileSync(join(directory, profilesOnly ? "profiles.sqlite" : "native.sqlite"), path);
     const copy = new DatabaseSync(path, { enableForeignKeyConstraints: true });
     try {
-      applyReferenceTestMigrations(copy, { ...options, afterMigration: throughMigration });
+      if (!profilesOnly) applyReferenceTestMigrations(copy, { ...options, afterMigration: nativeFiles });
       return copy;
     } catch (error) { copy.close(); throw error; }
   };

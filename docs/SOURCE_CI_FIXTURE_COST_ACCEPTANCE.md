@@ -13,8 +13,9 @@ opening independent copies it checks the backup against the live SQLite
 schema, typed rows and rowids. Each case still performs its own admission,
 provider operations and fault injection. Migrations after `0018` run in each
 copy, so research package and recovery installation identifiers are fresh.
-Earlier generations use the original migration path. The independent V21
-whole-file and split-SQL comparison still replays both chains directly.
+The FabuBlox suite also saves an empty `0017` image before applying `0018`.
+Other earlier generations use the original migration path. The independent
+V21 whole-file and split-SQL comparison still replays both chains directly.
 
 The tests check that writes, admissions and uploaded bytes stay isolated
 and that installation identifiers and recovery incarnations differ.
@@ -34,13 +35,27 @@ on the same migrated database image took 5.79 seconds before and 53 ms after
 the change. The comparison used the same clock and verified the schema,
 typed rows, rowids, trigger order per table, integrity and foreign keys.
 The full 26-case migration suite passed with a longest case of 1.53 seconds
-on that host. To include filesystem costs in the focused checks, set
+on that host. In the [subsequent hosted run](https://github.com/BeiqiD/sample-fabrication-workflow/actions/runs/49617776350/job/152804371344),
+the size and concurrency cases took 837 and 515 ms respectively.
+
+The `0025` FabuBlox repeated-import case passed on that runner but exceeded
+five seconds in a local deployment run. In separate instrumented runs on
+Node 24.22.3 with temporary files on disk, preparing this database took
+2.78 seconds from scratch and 1.20 seconds from the verified `0018` copy.
+The test checks the schema generation and empty import ledger before the
+first request. It still submits two independent versions, replays both
+requests and verifies the original diagram bindings and provider call counts.
+All 79 focused cases passed on Node 24.19.0 and 24.22.3 with disk-backed
+temporary files. The `0025` repeat import took 1.86 and 2.10 seconds respectively.
+
+To include filesystem costs in the focused checks, set
 `TMPDIR` to a private directory on disk before running the command.
 
 ```sh
 npx vitest run --maxWorkers=1 worker/uploads/native-file-ingress.test.ts \
   worker/blob-integrity-routes.test.ts worker/files/jobs/migration-kernel.test.ts \
-  worker/export-v21-protocol.test.ts worker/reference-test-support.test.ts
+  worker/export-v21-protocol.test.ts worker/reference-test-support.test.ts \
+  worker/imports/fabublox-authority.test.ts
 ```
 
 ## Earlier S3 reader and File-job qualification

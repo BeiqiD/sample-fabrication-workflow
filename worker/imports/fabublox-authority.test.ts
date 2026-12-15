@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { sha256Hex } from "../../shared/content-addressing";
+import { useReferenceDatabaseCopies } from "../../test/pristine-reference-database";
 import { enableFutureFileAuthority, futureActiveRuntimeDatabase } from "../files/authority-runtime-test-support";
 import worker from "../index";
 import { referenceTestDatabase, SqliteD1Database } from "../reference-test-support";
@@ -10,6 +11,7 @@ const namespace = JSON.stringify({ kind: "local-r2", installationId: "c6a96dbb-7
 const bytes = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10);
 const context = { waitUntil() {}, passThroughOnException() {}, props: {} } as unknown as ExecutionContext;
 const databases: ReturnType<typeof futureActiveRuntimeDatabase>[] = [];
+const openDatabase = useReferenceDatabaseCopies({ includeStorageProfiles: true });
 afterEach(() => databases.splice(0).forEach(sql => sql.close()));
 
 async function importForm() {
@@ -36,14 +38,15 @@ function fixture(loseAck = false, interruption: "before-finalization" | "after-f
   };
   // This file qualifies frozen FP1 single-target receipts. FP2 per-file native
   // receipts are qualified against 0018 in native-file-ingress.test.ts.
-  const historical = { throughMigration };
-  const sql = initialMode === "active" ? futureActiveRuntimeDatabase(prepareOverlap, historical) : referenceTestDatabase(historical);
+  const sql = initialMode === "active"
+    ? futureActiveRuntimeDatabase(prepareOverlap, { throughMigration, databaseFactory: openDatabase })
+    : openDatabase({ throughMigration });
   if (initialMode === "overlap") {
     sql.prepare("INSERT INTO file_shadow_enablements SELECT 1,epoch,'future-runtime-test',? FROM file_shadow_control").run(now);
     prepareOverlap(sql);
   }
   databases.push(sql);
-  const stored = new Map<string, Uint8Array>();
+  const stored = new Map<string, Uint8Array<ArrayBuffer>>();
   const put = vi.fn(async (key: string, body: BodyInit) => {
     expect(sql.prepare("SELECT state FROM file_acceptance_candidates WHERE candidate_object_key=?").get(key)?.state).toBe("candidate");
     stored.set(key, new Uint8Array(await new Response(body).arrayBuffer()));
@@ -120,6 +123,10 @@ describe("active accepted import File publication", () => {
   it.each(["0017_fp2_native_storage_profiles.sql", "0025_scheduler_fair_turn.sql"])(
     "imports an unchanged workbook as the next version without replacing typed diagram bindings on %s", async (throughMigration) => {
       const f = fixture(false, null, "active", throughMigration);
+      const current = throughMigration === "0025_scheduler_fair_turn.sql";
+      expect(f.sql.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name='import_file_acceptances'").all()).toHaveLength(current ? 1 : 0);
+      expect(f.sql.prepare("PRAGMA table_info(file_job_runtime_guard)").all().some(column => column.name === "next_queue")).toBe(current);
+      expect(f.sql.prepare("SELECT count(*) n FROM imports").get()!.n).toBe(0);
       const first = await f.upload();
       const original = await first.json() as { id: string; templateVersionId: string; version: number };
       expect(first.status, JSON.stringify(original)).toBe(201);
