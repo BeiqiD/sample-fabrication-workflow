@@ -9,7 +9,8 @@ import { sqliteFixtureImage } from "./sqlite-fixture-image";
 const storageProfiles = "0017_fp2_native_storage_profiles.sql";
 const nativeFiles = "0018_fp2_native_file_runtime.sql";
 
-async function saveVerifiedImage(source: DatabaseSync, path: string) {
+export async function saveVerifiedImage(source: DatabaseSync, path: string) {
+  expect(source.isTransaction).toBe(false);
   const expected = sqliteFixtureImage(source);
   await backup(source, path);
   const image = new DatabaseSync(path, { readOnly: true });

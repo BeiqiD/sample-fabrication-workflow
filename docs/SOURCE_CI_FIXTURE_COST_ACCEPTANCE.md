@@ -48,14 +48,39 @@ requests and verifies the original diagram bindings and provider call counts.
 All 79 focused cases passed on Node 24.19.0 and 24.22.3 with disk-backed
 temporary files. The `0025` repeat import took 1.86 and 2.10 seconds respectively.
 
-To include filesystem costs in the focused checks, set
-`TMPDIR` to a private directory on disk before running the command.
+Two tests on `c778b78` exceeded their respective budgets under load. The
+File write-start test took 5.14 seconds locally against a five-second limit.
+The [hosted backup comparison](https://github.com/BeiqiD/sample-fabrication-workflow/actions/runs/49642809957/job/152894045956)
+took 22.04 seconds against a 20-second limit. The File suite now opens
+independent copies for both the expiring and indefinite hold cases.
+
+The historical backup test still reads and checks all 22 migration hashes
+for each of its three readers. It builds the first on-disk database from
+the pinned SQL, saves a verified copy immediately after `0018`, and uses
+that empty database for the other two readers. All three run `0019` through
+`0022` on disk. The test checks independent research and recovery identities
+and recovery incarnations, seeds each database, then installs the holds
+twice per reader and compares the complete results.
+
+In a separate instrumented run on Node 24.22.3 with one worker and a
+disk-backed temporary directory, write-start took 3.06 seconds before
+and 1.44 seconds after the change. Backup comparison took 10.87 and
+5.16 seconds respectively. The first 18 migrations ran once per suite,
+down from 12 executions in the File suite and three in the backup test.
+These local timings exclude suite setup. Both original deadlines remain in effect.
+
+The nine suites below passed all 93 tests on Node 24.19.0 and 24.22.3
+with three workers and no timing instrumentation. The two write-start
+timings were 1.71 and 1.55 seconds, and the backup comparison took 6.36
+and 6.79 seconds respectively. To include filesystem costs, set `TMPDIR`
+to a private directory on disk before running the command.
 
 ```sh
-npx vitest run --maxWorkers=1 worker/uploads/native-file-ingress.test.ts \
+npx vitest run --maxWorkers=3 worker/uploads/native-file-ingress.test.ts \
   worker/blob-integrity-routes.test.ts worker/files/jobs/migration-kernel.test.ts \
   worker/export-v21-protocol.test.ts worker/reference-test-support.test.ts \
-  worker/imports/fabublox-authority.test.ts
+  worker/imports/fabublox-authority.test.ts worker/files/shadow-schema-invariants.test.ts \
+  worker/recovery/backup-holds.test.ts worker/recovery/backup-holds-workerd.test.ts
 ```
 
 ## Earlier S3 reader and File-job qualification

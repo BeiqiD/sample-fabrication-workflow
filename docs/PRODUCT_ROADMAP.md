@@ -9,11 +9,12 @@ fixed R2 and managed storage predicates to avoid recompiling the retention
 query for each of the 100 candidates. Both stores keep their own recovery
 holds even when their object keys match.
 
-Five [Worker test suites](./SOURCE_CI_FIXTURE_COST_ACCEPTANCE.md#2026-12-15-delivery-checks)
-reuse verified copies of the empty database through migration `0018`.
+Six [Worker test suites](./SOURCE_CI_FIXTURE_COST_ACCEPTANCE.md#2026-12-15-delivery-checks)
+use the same helper to copy a verified empty database through migration `0018`.
 FabuBlox also retains the `0017` image for the historical import tests.
-Each copy runs its own later migrations to preserve distinct installation
-identities. The five-second test deadline stays in effect.
+The historical backup comparison takes its own verified `0018` copy from
+the pinned 22-migration chain. Each copy runs later migrations independently
+to preserve distinct installation identities. Test deadlines are unchanged.
 
 The [research package snapshot](./FP4_RESEARCH_PACKAGES.md#selective-snapshot-queries)
 uses role-specific traversal to stay within both SQLite 3.54 and native D1
