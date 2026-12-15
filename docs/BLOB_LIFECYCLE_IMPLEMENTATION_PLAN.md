@@ -591,18 +591,21 @@ npm run verify:storage-integrity
 npm run verify:v3-deployment
 ```
 
-Normal remote migration and deployment commands run the lifecycle suite,
-complete suite, and deployment build before touching Cloudflare resources.
+Run the [release checks](./DEPLOYMENT.md#v3-integration-branch-gate) separately.
+Remote migration and upload commands do not execute these test suites.
 
 ## Activation boundary
 
-Feature-branch success does not authorize a remote operation. After squash merge:
+Feature-branch success does not authorize a remote operation. Complete the
+following checks after the squash merge.
 
-1. identify the exact `v2/backend-foundation` integration-head SHA;
-2. run `npm run verify:v3-deployment` from that exact checkout;
-3. create and verify a fresh full-system backup;
-4. confirm isolated v3 D1/R2/Worker bindings;
-5. use only the gated remote migration/deployment commands.
+1. Identify the exact `v2/backend-foundation` integration-head SHA.
+2. Run the full and focused release checks from that checkout, including
+   `npm run verify:v3-deployment`.
+3. Create and verify a fresh full-system backup and record the D1 recovery bookmark.
+4. Confirm isolated v3 D1/R2/Worker bindings.
+5. Follow the [development handoff](./V3_DEVELOPMENT_INTEGRATION_RUNBOOK.md#merge-and-forward-deployment)
+   for schema changes, publication and serving-version checks.
 
 No remote migration or deployment was run while developing this slice.
 

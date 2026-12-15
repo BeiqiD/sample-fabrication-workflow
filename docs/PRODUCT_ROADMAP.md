@@ -4,7 +4,10 @@
 reuses one SQLite statement per fixture for all 20,001 imports. The single
 snapshot query checks the combined inventory once to stay within SQLite 3.54's
 cursor limit. Tests cover the inclusive row and byte limits and empty payloads
-on overflow within the original 20-second deadline. The deployment rehearsal
+on overflow within the original 20-second deadline. The orphan ledger uses
+fixed R2 and managed storage predicates to avoid recompiling the retention
+query for each of the 100 candidates. Both stores keep their own recovery
+holds even when their object keys match. The deployment rehearsal
 checks binding agreement, signed D1 readiness, workbook import, sample evidence
 and ZIP readback on the release build before Wrangler's dry run. It runs on
 branch pushes and pull requests covered by Verify. The delivery branch also

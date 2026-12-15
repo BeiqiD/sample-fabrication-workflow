@@ -640,9 +640,10 @@ npm run verify:blob-lifecycle
 npm run verify:v3-deployment
 ```
 
-CI publishes a dedicated `pre-pr/blob-lifecycle` status. Normal remote-migration
-and deployment commands run the lifecycle suite, complete tests, and deployment
-build before touching remote resources. A general build is not a substitute.
+CI publishes a dedicated `pre-pr/blob-lifecycle` status. Run the lifecycle
+suite, full verification and deployment build separately before any remote
+operation. Neither the database migration command nor the upload command runs
+these suites. See the [release checks](./DEPLOYMENT.md#v3-integration-branch-gate).
 
 After merge, the exact integration-head commit must pass the same gate before
 remote activation. No v3 migration or deployment is allowed while any
