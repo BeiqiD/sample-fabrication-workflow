@@ -103,14 +103,14 @@ jobs:
           printf 'STORAGE_ONBOARDING_OUTPUT=%s/storage-onboarding-%s-%s\n' "$RUNNER_TEMP" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
 
       - name: Check out candidate
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           # Exercise the proposed base/head combination on pull requests.
           ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24.19.0'
           cache: npm
@@ -152,7 +152,7 @@ jobs:
 
       - name: Retain reports and screenshots only
         if: ${{ always() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: genuine-worker-recovery-browser-${{ github.run_id }}-${{ github.run_attempt }}
           if-no-files-found: warn
