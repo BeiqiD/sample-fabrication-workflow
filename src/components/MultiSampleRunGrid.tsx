@@ -1316,7 +1316,10 @@ export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentC
       {cursor ? <div className="current-run-step">
         <div role="status" aria-atomic="true">
           <small>Current step · {cursor.number} of {cursor.total} · {cursor.step.status.replace("_", " ")}</small>
-          <strong title={cursor.step.title}>{cursor.code} · {cursor.step.title}</strong>
+          <div className="current-step-target">
+            <strong title={cursor.step.title}>{cursor.step.title}</strong>
+            <span>{cursor.code}</span>
+          </div>
         </div>
         <div className="current-step-actions">
           <button type="button" className="button compact-button" onClick={() => void jumpToCurrent("step")}

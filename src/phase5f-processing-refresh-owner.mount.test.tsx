@@ -89,6 +89,9 @@ describe("Current step shortcuts", () => {
     }));
     view.rerender(<MultiSampleRunGrid {...view.props} primaryRun={columns[0].run} columns={columns} />);
     expect(screen.getByText(/Current step · 1 of 1 · blocked/)).toBeTruthy();
+    const current = view.container.querySelector(".current-step-target")!;
+    expect(current.querySelector("strong")?.textContent).toBe("Etch");
+    expect(current.querySelector("span")?.textContent).toBe("S-002");
     expect(second.getAttribute("aria-current")).toBe("step");
     expect(first.hasAttribute("aria-current")).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Write note for S-002" }));
