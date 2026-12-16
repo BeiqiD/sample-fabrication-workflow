@@ -28,7 +28,7 @@ describe("page-load autofocus", () => {
   });
 
   it("guards standalone page fields while preserving user-opened form autofocus", () => {
-    expect(samplesPage).toMatch(/autoFocus=\{shouldAutoFocusPageField\(\)\}/);
+    expect(samplesPage).toMatch(/autoFocus=\{shouldAutoFocusPageField\(\) && !directory\.restoring\}/);
     expect(metrologyTemplatePage).toMatch(/autoFocusTitle=\{shouldAutoFocusPageField\(\)\}/);
     expect(metrologyTemplateForm).toMatch(/autoFocusTitle = true/);
     expect(metrologyTemplateForm).toMatch(/autoFocus=\{autoFocusTitle\}/);

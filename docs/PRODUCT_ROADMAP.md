@@ -1,5 +1,13 @@
 # Product goal and roadmap
 
+**2026-12-16 sample and first-process checkpoint.** Phase 5F now covers
+finding a stored sample, correcting a new sample before saving and returning
+to a filtered page after viewing its history or processing workspace. An
+empty process library offers workbook import and a route back to the picker.
+Starting a run still requires explicit confirmation. The
+[development check](./SAMPLE_DIRECTORY_ACCEPTANCE_20261216.md) records the
+screen sizes, failure cases and remaining device and hosted checks.
+
 **2026-12-15 development build checkpoint.** The File consumer capacity test
 reuses one SQLite statement per fixture for all 20,001 imports. The single
 snapshot query checks the combined inventory once to stay within SQLite 3.54's

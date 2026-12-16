@@ -15,8 +15,8 @@ const { CHROMIUM_PATH, PLAYWRIGHT_MODULE_PATH } = process.env;
 assert(CHROMIUM_PATH && PLAYWRIGHT_MODULE_PATH, "Provide Chromium and playwright-core paths");
 const { chromium } = createRequire(import.meta.url)(resolve(PLAYWRIGHT_MODULE_PATH));
 
-async function chooseFile(page, control, file) {
-  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), control.click()]);
+async function chooseFile(page, control, file, key) {
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), key ? control.press(key) : control.click()]);
   await chooser.setFiles(file);
 }
 
@@ -37,9 +37,22 @@ async function importWorkbook(page, origin) {
   page.on("request", request => { if (isImport(request)) submissions++; });
   await page.goto(origin + "/settings/import-workbook");
   const dropzone = page.locator(".template-import-section .file-dropzone");
-  await chooseFile(page, dropzone, { ...workbook, buffer: Buffer.from("not an XLSX archive") });
-  await page.getByRole("alert").filter({ hasText: "Could not read FabuBlox workbook" }).waitFor();
-  await chooseFile(page, dropzone, workbook);
+  const browse = dropzone.getByRole("button", { name: "Choose or drop a workbook (.xlsx)" });
+  const invalid = { ...workbook, buffer: Buffer.from("not an XLSX archive") };
+  const failure = page.getByRole("alert").filter({ hasText: "Could not read FabuBlox workbook" });
+  await chooseFile(page, browse, invalid, "Enter");
+  await failure.waitFor();
+  assert.match(await failure.innerText(), /Choose an unencrypted \.xlsx file/);
+  const replace = dropzone.getByRole("button", { name: "Replace " + workbook.name });
+  await replace.and(page.locator(":focus")).waitFor();
+  await page.keyboard.press("Tab");
+  assert(await dropzone.getByRole("button", { name: "Remove" }).evaluate(button => document.activeElement === button));
+  await page.keyboard.press("Enter");
+  await failure.waitFor({ state: "detached" });
+  assert(await browse.evaluate(button => document.activeElement === button));
+  await chooseFile(page, dropzone, invalid);
+  await failure.waitFor();
+  await chooseFile(page, replace, workbook, "Space");
   const confirm = page.getByRole("button", { name: "Confirm process-template import" });
   await confirm.waitFor();
   const preview = await page.locator(".template-import-section").innerText();
@@ -100,6 +113,37 @@ async function recordSample(page, origin) {
   return id;
 }
 
+async function checkDirectoryReturn(page, origin, sampleId) {
+  const code = "DEPLOY-001";
+  const row = page.getByRole("link", { name: /DEPLOY-001/ });
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(origin + "/processing?q=" + code);
+  await page.getByRole("button", { name: "Show all matches" }).click();
+  await row.waitFor();
+  assert.equal(await row.getAttribute("href"), "/processing/" + sampleId);
+  const results = page.url();
+  assert.equal(new URL(results).searchParams.get("status"), "all");
+  assert.equal(new URL(results).searchParams.get("q"), code);
+  await row.press("Enter");
+  await page.getByRole("heading", { name: "Delivery check", exact: true }).waitFor();
+  await page.getByRole("link", { name: "← Processing" }).click();
+  await row.waitFor();
+  assert.equal(page.url(), results);
+  assert(await row.evaluate(element => element === document.activeElement));
+
+  const query = new URLSearchParams({ q: code, status: "stored", sort: "code-asc", location: "W".repeat(200) });
+  await page.goto(origin + "/samples?" + query);
+  await page.getByRole("button", { name: "Clear filters" }).waitFor();
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await row.waitFor();
+  assert.equal(await row.getAttribute("href"), "/samples/" + sampleId);
+  assert.equal(await page.getByRole("searchbox").inputValue(), code);
+  assert.equal(new URL(page.url()).searchParams.get("sort"), "code-asc");
+  await page.setViewportSize(viewport);
+}
+
 async function checkDownload(page, origin, imported, sampleId) {
   await page.goto(origin + "/export");
   const [download, response] = await Promise.all([
@@ -148,6 +192,7 @@ async function rehearseDeployment() {
   });
   const imported = await importWorkbook(page, origin);
   const sampleId = await recordSample(page, origin);
+  await checkDirectoryReturn(page, origin, sampleId);
   const archive = await checkDownload(page, origin, imported, sampleId);
   await page.close();
   assert.deepEqual(failures, []);
@@ -158,4 +203,4 @@ async function rehearseDeployment() {
   return { workerSha256, chromium: browser.version(), migrations: report.migrations.length, archive };
 }
 
-console.log("Signed local browser verified workbook import, sample comments, image, link and ZIP.", await rehearseDeployment());
+console.log("Signed local browser verified workbook import, sample comments, image, link, directory return and ZIP.", await rehearseDeployment());

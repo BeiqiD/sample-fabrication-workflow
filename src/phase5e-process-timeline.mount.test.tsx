@@ -149,7 +149,8 @@ describe("Phase 5E Processing directory read states", () => {
     directory("/processing?status=complete&q=film&page=2");
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Directory offline");
-    expect(screen.queryByText("No matching process runs")).toBeNull();
+    expect(screen.queryByText("No matching samples")).toBeNull();
+    expect(screen.queryByText("No matches in Completed")).toBeNull();
     fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
     expect(read.mock.calls.map(([options]) => options)).toEqual([

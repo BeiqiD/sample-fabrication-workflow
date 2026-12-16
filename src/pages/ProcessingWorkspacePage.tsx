@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import type { PlanUpdatePreview, ProcessingSampleDetail, RunStartPreview, SampleSummary } from "../../shared/types";
+import { useSampleDirectoryReturn } from "../lib/sample-directory-navigation";
 import { ActionIcon } from "../components/ActionIcon";
 import { shouldAutoFocusPageField } from "../lib/page-load-autofocus";
 import { ConfirmDeleteDialog } from "../components/ConfirmDeleteDialog";
@@ -40,6 +41,7 @@ function processRunStatus(status: ProcessingSampleDetail["runs"][number]["status
 
 export function ProcessingWorkspacePage() {
   const { sampleId = "" } = useParams();
+  const directory = useSampleDirectoryReturn("/processing", sampleId);
   const [searchParams, setSearchParams] = useSearchParams();
   const additionalKey = searchParams.get("with") || "";
   const hasRequestedRun = searchParams.has("run");
@@ -68,12 +70,12 @@ export function ProcessingWorkspacePage() {
   const readGeneration = useRef(0);
   const loading = readState.key !== readKey || readState.loading;
   const error = readState.key === readKey ? readError : "";
-  const [loadedProcessFamilies, setProcessFamilies] = useState<OwnedPreview<ProcessTemplateFamilySummary[]> | null>(null);
+  const [loadedProcessFamilies, setProcessFamilies] = useState<(OwnedPreview<ProcessTemplateFamilySummary[]> & { error?: string }) | null>(null);
+  const [familyRetry, setFamilyRetry] = useState(0);
   const [processFamilyQuery, setProcessFamilyQuery] = useState("");
   const [selectedProcessFamilyId, setSelectedProcessFamilyId] = useState("");
   const [selectedProcessFamily, setSelectedProcessFamily] = useState<ProcessTemplateFamilySummary | null>(null);
   const [loadedProcessVersions, setProcessVersions] = useState<OwnedPreview<ProcessTemplateVersionSummary[]> | null>(null);
-  const [processFamiliesLoading, setProcessFamiliesLoading] = useState(false);
   const [processVersionsLoading, setProcessVersionsLoading] = useState(false);
   const [templateSelection, setTemplateSelection] = useState<OwnedPreview<string> | null>(null);
   const [assigning, setAssigning] = useState(false);
@@ -90,6 +92,7 @@ export function ProcessingWorkspacePage() {
   const workspaceRef = useRef<HTMLDivElement>(null);
   const transitionDialogRef = useRef<HTMLElement>(null);
   const processFamilySearchRef = useRef<HTMLInputElement>(null);
+  const importWorkbookRef = useRef<HTMLAnchorElement>(null);
   const transitionCancelRef = useRef<HTMLButtonElement>(null);
   const transitionCompareRef = useRef<HTMLButtonElement>(null);
   const returnToIncomingCompare = useRef(false);
@@ -184,11 +187,14 @@ export function ProcessingWorkspacePage() {
     transitionTargetRun?.currentPlanRevisionId, transitionTargetRun?.templateVersionId,
   ]) : null;
   const familiesOwner = transitionMode === "start" && transitionOwner
-    ? JSON.stringify([transitionOwner, processFamilyQuery]) : null;
+    ? JSON.stringify([transitionOwner, processFamilyQuery, familyRetry]) : null;
   const versionsFamilyId = transitionMode === "start" ? selectedProcessFamilyId : transitionTargetRun?.recipeFamilyId;
   const versionsOwner = transitionOwner
     ? JSON.stringify([transitionOwner, versionsFamilyId, transitionTargetRun?.templateVersion]) : null;
-  const processFamilies = loadedProcessFamilies?.owner === familiesOwner ? loadedProcessFamilies.value : [];
+  const familyRead = loadedProcessFamilies?.owner === familiesOwner ? loadedProcessFamilies : null;
+  const processFamilies = familyRead?.value ?? [];
+  const needsWorkbook = !!familyRead && !familyRead.error && !processFamilies.length
+    && !selectedProcessFamilyId && !processFamilyQuery.trim();
   const processVersions = loadedProcessVersions?.owner === versionsOwner ? loadedProcessVersions.value : [];
   const templateVersionId = templateSelection?.owner === versionsOwner ? templateSelection.value : "";
   const previewOwner = versionsOwner && templateVersionId ? JSON.stringify([versionsOwner, templateVersionId]) : null;
@@ -282,8 +288,8 @@ export function ProcessingWorkspacePage() {
     openTransition("start");
     const next = new URLSearchParams(searchParams);
     next.delete("action");
-    setSearchParams(next, { replace: true });
-  }, [sample, requestedRunUnresolved, requestedAction, activeRun, transitionMode, searchParams, setSearchParams]);
+    setSearchParams(next, { replace: true, state: directory.origin });
+  }, [sample, requestedRunUnresolved, requestedAction, activeRun, transitionMode, searchParams, setSearchParams, directory.origin]);
 
   useEffect(() => {
     setPlanPreview(null);
@@ -348,19 +354,17 @@ export function ProcessingWorkspacePage() {
     if (transitionMode !== "start" || !familiesOwner) return;
     const owner = familiesOwner;
     const controller = new AbortController();
-    setProcessFamiliesLoading(true);
+    setProcessFamilies(null);
     const timeout = window.setTimeout(() => {
       api.listTemplateFamilies({ query: processFamilyQuery, pageSize: 50, signal: controller.signal })
         .then(({ families }) => {
           if (controller.signal.aborted || currentPickerOwners.current.families !== owner) return;
           setProcessFamilies({ owner, value: families });
-          setRunStartError("");
         })
         .catch((error: Error) => {
-          if (!controller.signal.aborted && currentPickerOwners.current.families === owner && error.name !== "AbortError") setRunStartError(error.message, transitionOwner);
-        })
-        .finally(() => {
-          if (!controller.signal.aborted && currentPickerOwners.current.families === owner) setProcessFamiliesLoading(false);
+          if (!controller.signal.aborted && currentPickerOwners.current.families === owner && error.name !== "AbortError") {
+            setProcessFamilies({ owner, value: [], error: error.message || "Process templates could not be loaded." });
+          }
         });
     }, processFamilyQuery.trim() ? 160 : 0);
     return () => {
@@ -368,6 +372,10 @@ export function ProcessingWorkspacePage() {
       controller.abort();
     };
   }, [processFamilyQuery, transitionMode, familiesOwner]);
+
+  useEffect(() => {
+    if (needsWorkbook && document.activeElement === document.body) importWorkbookRef.current?.focus();
+  }, [needsWorkbook]);
 
   useEffect(() => {
     if (!transitionMode || !versionsOwner) return;
@@ -419,7 +427,7 @@ export function ProcessingWorkspacePage() {
       next.delete("step");
       next.delete("focus");
     }
-    setSearchParams(next, { replace: true });
+    setSearchParams(next, { replace: true, state: directory.origin });
   }
 
   function addVisibleSample(id: string) {
@@ -528,7 +536,6 @@ export function ProcessingWorkspacePage() {
     setSelectedProcessFamily(null);
     setProcessFamilies(null);
     setProcessVersions(null);
-    setProcessFamiliesLoading(mode === "start");
     setProcessVersionsLoading(mode !== "start");
     setTemplateVersionId("");
     setPlanPreview(null);
@@ -549,7 +556,7 @@ export function ProcessingWorkspacePage() {
   }
 
   if (!sample) return <div ref={workspaceRef} className="page processing-workspace-page sample-page">
-    <Link className="back-link" to="/processing">← Processing</Link>
+    <Link className="back-link" {...directory.backLink}>← {directory.label}</Link>
     <div className="page-heading"><div><h1>Processing workspace</h1><p className="processing-workspace-code">Cleanroom workspace</p></div></div>
     <ReadStatus loading={loading} error={error} loadingMessage="Loading processing workspace…" errorTitle="Could not load processing workspace" onRetry={() => void load()} />
   </div>;
@@ -641,10 +648,10 @@ export function ProcessingWorkspacePage() {
     });
 
   return <div ref={workspaceRef} className="page processing-workspace-page sample-page">
-    <Link className="back-link" to="/processing">← Processing</Link>
+    <Link className="back-link" {...directory.backLink}>← {directory.label}</Link>
     <div className="sample-header processing-workspace-header">
       <div className="sample-header-copy"><h1>{sample.title}</h1><div className="processing-workspace-identity"><span className="processing-workspace-code">{sample.code}</span><span className="processing-workspace-sample-status"><span>Sample status</span><StatusPill status={sample.status} /></span></div></div>
-      <div className="header-actions"><Link className="button responsive-icon-button" to={`/samples/${sample.id}`} aria-label="Open sample" title="Open sample"><ActionIcon name="open" /><span className="responsive-action-label">Open sample</span></Link>
+      <div className="header-actions"><Link className="button responsive-icon-button" state={directory.origin} to={`/samples/${sample.id}`} aria-label="Open sample" title="Open sample"><ActionIcon name="open" /><span className="responsive-action-label">Open sample</span></Link>
       </div>
     </div>
     <ReadStatus loading={loading} error={error} loadingMessage="Loading processing workspace…" errorTitle="Could not load processing workspace" onRetry={() => void load()} />
@@ -755,44 +762,76 @@ export function ProcessingWorkspacePage() {
       />}
       {transitionMode && !requestedRunUnresolved && <div className="run-start-dialog-backdrop" role="presentation"
         hidden={Boolean(runStartPreview)} style={runStartPreview ? { display: "none" } : undefined} onMouseDown={(event) => { if (event.target === event.currentTarget && !transitionBusy) closeTransition(); }}>
-        <section ref={transitionDialogRef} className="run-start-dialog transition-template-dialog" role="dialog" aria-modal="true" aria-labelledby="transition-template-title">
-          <div className="run-start-dialog-heading"><div><p className="dialog-kicker">{transitionMode === "start" ? processRuns.length ? "Start new process" : "Start first process" : transitionMode === "reopen" ? "Reopen process run" : "Update future plan"}</p><h2 id="transition-template-title">Choose the incoming process template</h2></div><button type="button" className="drawer-close" disabled={transitionBusy} onClick={closeTransition} aria-label="Close"><DialogCloseIcon /></button></div>
-          <p className="muted">{transitionMode === "start" ? "This creates an independent process run. Earlier runs remain completed." : "Only a newer version of the same process template can continue this run; completed steps remain frozen."}</p>
-          <div className={`process-template-picker ${transitionMode === "start" ? "" : "fixed-family"}`}>
-            {transitionMode === "start" && <section className="process-template-picker-column">
-              <div className="process-template-picker-heading"><small>1 · Process family</small><strong>{selectedProcessFamily?.name || "Choose a family"}</strong></div>
-              <label className="search-box process-family-search"><span>Search process families</span><input ref={processFamilySearchRef} autoFocus value={processFamilyQuery} onChange={(event) => setProcessFamilyQuery(event.target.value)} placeholder="Etch, bonding, lithography…" /></label>
-              <div className="template-picker-list process-family-list">
-                {processFamilies.map((family) => <button type="button" className={selectedProcessFamilyId === family.recipeFamilyId ? "selected" : ""} aria-pressed={selectedProcessFamilyId === family.recipeFamilyId} key={family.recipeFamilyId} disabled={transitionBusy} onClick={() => selectProcessFamily(family)}>
-                  <span><strong>{family.name}</strong><small>{family.versionCount} version{family.versionCount === 1 ? "" : "s"} · latest v{family.latestVersion}</small></span>
-                  <span>{selectedProcessFamilyId === family.recipeFamilyId ? "Selected" : "Select"}</span>
-                </button>)}
-                {processFamiliesLoading && !processFamilies.length && <p className="muted">Loading process families…</p>}
-                {!processFamiliesLoading && !processFamilies.length && <p className="muted">No matching process families.</p>}
-              </div>
-            </section>}
-            <section className="process-template-picker-column">
-              <div className="process-template-picker-heading">
-                <small>{transitionMode === "start" ? "2 · Version" : "Process family · newer version"}</small>
-                <strong>{transitionMode === "start" ? selectedProcessFamily?.name || "Select a family first" : transitionTargetRun?.templateName}</strong>
-                {transitionTargetRun && <span>Current version · v{transitionTargetRun.templateVersion}</span>}
-              </div>
-              <div className="template-picker-list process-version-list">
-                {processVersions.map((version) => <button type="button" className={templateVersionId === version.id ? "selected" : ""} aria-pressed={templateVersionId === version.id} key={version.id} disabled={transitionBusy} onClick={() => { setTemplateVersionId(version.id); setRunStartError(""); }}>
-                  <span><strong>Version {version.version}</strong><small>{version.stepCount} executable steps{version.sourceFilename ? ` · ${version.sourceFilename}` : ""}</small></span>
-                  <span>{templateVersionId === version.id ? "Selected" : "Use"}</span>
-                </button>)}
-                {processVersionsLoading && !processVersions.length && (transitionMode !== "start" || selectedProcessFamilyId) && <p className="muted">Loading versions…</p>}
-                {!processVersionsLoading && !processVersions.length && transitionMode === "start" && !selectedProcessFamilyId && <p className="muted">Choose a process family to see its versions.</p>}
-                {!processVersionsLoading && !processVersions.length && transitionMode !== "start" && <p className="muted">No newer version is available for this process family.</p>}
-              </div>
-            </section>
+        <section ref={transitionDialogRef} className="run-start-dialog transition-template-dialog" data-needs-workbook={needsWorkbook || undefined}
+          role="dialog" aria-modal="true" aria-labelledby="transition-template-title">
+          <div className="run-start-dialog-heading">
+            <div>
+              <p className="dialog-kicker">{transitionMode === "start" ? processRuns.length ? "Start new process" : "Start first process" : transitionMode === "reopen" ? "Reopen process run" : "Update future plan"}</p>
+              <h2 id="transition-template-title">{needsWorkbook ? "No process templates yet" : "Choose the incoming process template"}</h2>
+            </div>
+            <button type="button" className="drawer-close" disabled={transitionBusy} onClick={closeTransition} aria-label="Close"><DialogCloseIcon /></button>
           </div>
-          {!processFamiliesLoading && !processFamilies.length && !selectedProcessFamilyId && !processFamilyQuery.trim() && transitionMode === "start" && <p className="warning-card compact-warning">No process templates are available. <Link to="/settings/import-workbook">Import a workbook in Settings</Link> to prepare a process template.</p>}
+          {needsWorkbook ? <p className="muted" role="status">
+            Import a FabuBlox workbook in Settings. You’ll return here to choose a template for <strong>{sample.code}</strong>.
+          </p> : <>
+            <p className="muted">{transitionMode !== "start" ? "Choose a newer version of this template. Completed steps stay unchanged."
+              : processRuns.length ? "This creates an independent process run. Earlier runs remain completed."
+                : "Choose a process family and version, then compare structures before starting."}</p>
+            <div className={`process-template-picker ${transitionMode === "start" ? "" : "fixed-family"}`}>
+              {transitionMode === "start" && <section className="process-template-picker-column">
+                <div className="process-template-picker-heading"><small>1 · Process family</small><strong>{selectedProcessFamily?.name || "Choose a family"}</strong></div>
+                <label className="search-box process-family-search"><span>Search process families</span><input ref={processFamilySearchRef} autoFocus value={processFamilyQuery} onChange={(event) => setProcessFamilyQuery(event.target.value)} placeholder="Etch, bonding, lithography…" /></label>
+                <div className="template-picker-list process-family-list">
+                  {processFamilies.map((family) => <button type="button" className={selectedProcessFamilyId === family.recipeFamilyId ? "selected" : ""} aria-pressed={selectedProcessFamilyId === family.recipeFamilyId} key={family.recipeFamilyId} disabled={transitionBusy} onClick={() => selectProcessFamily(family)}>
+                    <span><strong>{family.name}</strong><small>{family.versionCount} version{family.versionCount === 1 ? "" : "s"} · latest v{family.latestVersion}</small></span>
+                    <span>{selectedProcessFamilyId === family.recipeFamilyId ? "Selected" : "Select"}</span>
+                  </button>)}
+                  <ReadStatus loading={!familyRead} error={familyRead?.error} density="compact"
+                    errorTitle="Could not load process families" retryLabel="Retry process families"
+                    loadingMessage="Loading process families…" onRetry={() => {
+                      processFamilySearchRef.current?.focus();
+                      setFamilyRetry(value => value + 1);
+                    }} />
+                  {familyRead && !familyRead.error && !processFamilies.length && <p className="muted">
+                    No matching process families. {processFamilyQuery && <button type="button" className="text-button" onClick={() => {
+                      setProcessFamilyQuery("");
+                      processFamilySearchRef.current?.focus();
+                    }}>Clear search</button>}
+                  </p>}
+                </div>
+              </section>}
+              <section className="process-template-picker-column">
+                <div className="process-template-picker-heading">
+                  <small>{transitionMode === "start" ? "2 · Version" : "Process family · newer version"}</small>
+                  <strong>{transitionMode === "start" ? selectedProcessFamily?.name || "Select a family first" : transitionTargetRun?.templateName}</strong>
+                  {transitionTargetRun && <span>Current version · v{transitionTargetRun.templateVersion}</span>}
+                </div>
+                <div className="template-picker-list process-version-list">
+                  {processVersions.map((version) => <button type="button" className={templateVersionId === version.id ? "selected" : ""} aria-pressed={templateVersionId === version.id} key={version.id} disabled={transitionBusy} onClick={() => { setTemplateVersionId(version.id); setRunStartError(""); }}>
+                    <span><strong>Version {version.version}</strong><small>{version.stepCount} executable steps{version.sourceFilename ? ` · ${version.sourceFilename}` : ""}</small></span>
+                    <span>{templateVersionId === version.id ? "Selected" : "Use"}</span>
+                  </button>)}
+                  {processVersionsLoading && !processVersions.length && (transitionMode !== "start" || selectedProcessFamilyId) && <p className="muted">Loading versions…</p>}
+                  {!processVersionsLoading && !processVersions.length && transitionMode === "start" && !selectedProcessFamilyId && <p className="muted">Choose a process family to see its versions.</p>}
+                  {!processVersionsLoading && !processVersions.length && transitionMode !== "start" && <p className="muted">No newer version is available for this process family.</p>}
+                </div>
+              </section>
+            </div>
+          </>}
           {!processVersionsLoading && !processVersions.length && transitionMode !== "start" && <p className="warning-card compact-warning">Import a newer version of this process template before updating or reopening the run.</p>}
           {(transitionMode === "update" || transitionMode === "reopen") && planPreview && <div className={`transition-plan-summary ${planPreview.compatible ? "" : "has-conflict"}`}><strong>{planPreview.compatible ? `${planPreview.preservedCount} linked · ${planPreview.additionCount} new · ${planPreview.supersededCount} replaced` : "This version cannot be applied"}</strong><small>{planPreview.blockingReason || `${planPreview.skippedAdditionCount ? `${planPreview.skippedAdditionCount} inserted before the execution boundary will be skipped · ` : ""}${planPreview.historicalDifferences.length} historical difference${planPreview.historicalDifferences.length === 1 ? "" : "s"} retained`}</small></div>}
           {runStartError && <p className="error-banner">{runStartError}</p>}
-          <div className="form-actions"><button ref={transitionCancelRef} type="button" className="button" disabled={transitionBusy} onClick={closeTransition}>Cancel</button><button ref={transitionCompareRef} type="button" className="button primary" disabled={!templateVersionId || transitionBusy || Boolean(transitionMode !== "start" && !planPreview?.compatible)} onClick={() => void (transitionMode === "start" ? beginProcessRun() : planPreview && previewOwner && setRunStartPreview({ owner: previewOwner, value: planPreview.substrateTransition }))}>{transitionBusy ? "Loading…" : "Compare structures"}</button></div>
+          <div className="form-actions">
+            <button ref={transitionCancelRef} type="button" className="button" disabled={transitionBusy} onClick={closeTransition}>Cancel</button>
+            {needsWorkbook
+              ? <Link ref={importWorkbookRef} className="button primary" to="/settings/import-workbook"
+                state={{ workbookSampleId: sample.id, directory: directory.origin }}>Import workbook</Link>
+              : <button ref={transitionCompareRef} type="button" className="button primary"
+                disabled={!templateVersionId || transitionBusy || Boolean(transitionMode !== "start" && !planPreview?.compatible)}
+                onClick={() => void (transitionMode === "start" ? beginProcessRun() : planPreview && previewOwner && setRunStartPreview({ owner: previewOwner, value: planPreview.substrateTransition }))}>
+                {transitionBusy ? "Loading…" : "Compare structures"}
+              </button>}
+          </div>
         </section>
       </div>}
       {runStartPreview && transitionMode && !requestedRunUnresolved && <StartProcessRunDialog preview={runStartPreview} action={transitionMode} starting={transitionBusy} error={runStartError} onCancel={() => { returnToIncomingCompare.current = true; setRunStartPreview(null); setRunStartError(""); }} onConfirm={() => void confirmProcessTransition()} />}

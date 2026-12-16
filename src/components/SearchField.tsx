@@ -1,7 +1,7 @@
-import type { InputHTMLAttributes } from "react";
+import type { ComponentPropsWithRef } from "react";
 
 export function SearchField({ label = "Search", className = "", ...input }:
-  InputHTMLAttributes<HTMLInputElement> & { label?: string }) {
+  ComponentPropsWithRef<"input"> & { label?: string }) {
   return <label className={`search-box ${className}`.trim()}>
     <span>{label}</span>
     <input type="search" name="q" autoComplete="off" {...input} />

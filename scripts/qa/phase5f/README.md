@@ -24,14 +24,14 @@ complete four-case helper only, with no selected-case/hash override. Stop on
 the first failure, retain accepted writes, then await the owned Worker stop and
 the existing post-shutdown physical checks even if the supplement fails.
 
-The new [directory/Storage source candidate](../../../docs/PHASE_5F_DIRECTORY_AND_STORAGE_SOURCE_CANDIDATE.md)
-is unexecuted. Its separate supplemental helpers do not alter the historical
-20-case matrix or named Metrology evidence below.
+The [directory and Storage plan](../../../docs/PHASE_5F_DIRECTORY_AND_STORAGE_SOURCE_CANDIDATE.md)
+records the original source candidate. The [six browser cases](../../../docs/SAMPLE_DIRECTORY_ACCEPTANCE_20261216.md#directory-browser-supplement)
+passed on `b0580e5` and `21044bc`. This supplement leaves the historical
+20-case matrix and named Metrology evidence unchanged.
 
-After a reviewed clean committed checkout is freshly built and stages 1–6 below
-have prepared a new isolated Worker, the additional seeder and browser helper
-can qualify 51 pagination owners plus six distinct directory/theme/exact-creation
-replay scenarios. These commands are a source-prepared plan, **not a passing run**:
+For a fresh check, build a clean commit and prepare a new isolated Worker
+through stages 1–6 below. The commands create 51 samples and check pagination,
+read recovery and explicit retries of project creation.
 
 ```sh
 node "$qa_root/seed-directory-actual-api.mjs" http://127.0.0.1:4219/ "$qa_fixture"

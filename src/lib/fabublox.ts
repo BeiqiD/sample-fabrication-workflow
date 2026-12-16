@@ -103,11 +103,15 @@ async function sha256(buffer: ArrayBuffer) {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-async function locateWorksheetPart(zip: JSZip, sheetName: string) {
-  const workbookPart = "xl/workbook.xml";
+const workbookPart = "xl/workbook.xml";
+
+async function workbookDocument(zip: JSZip) {
   const workbookEntry = zip.file(workbookPart);
-  if (!workbookEntry) throw new Error("Missing xl/workbook.xml");
-  const workbook = xml(await workbookEntry.async("text"));
+  if (!workbookEntry) throw new Error("This file is missing the Excel workbook. Choose a fresh .xlsx export from FabuBlox.");
+  return xml(await workbookEntry.async("text"));
+}
+
+async function locateWorksheetPart(zip: JSZip, workbook: Document, sheetName: string) {
   const sheet = elements(workbook, "sheet").find((item) => item.getAttribute("name") === sheetName);
   const relationshipId = sheet ? attribute(sheet, "id") : null;
   if (!relationshipId) throw new Error(`Could not resolve worksheet ${sheetName}`);
@@ -117,10 +121,7 @@ async function locateWorksheetPart(zip: JSZip, sheetName: string) {
   return part;
 }
 
-async function worksheetNames(zip: JSZip) {
-  const workbookEntry = zip.file("xl/workbook.xml");
-  if (!workbookEntry) throw new Error("Missing xl/workbook.xml");
-  const workbook = xml(await workbookEntry.async("text"));
+function worksheetNames(workbook: Document) {
   return elements(workbook, "sheet").map((sheet) => sheet.getAttribute("name")?.trim()).filter((name): name is string => Boolean(name));
 }
 
@@ -313,10 +314,13 @@ function substrateSheetMetadata(rows: unknown[][], sourceName: string): Record<s
 export async function parseFabuBloxWorkbook(file: File): Promise<FabubloxImportPreview> {
   if (file.size > 50 * 1024 * 1024) throw new Error("Workbook is larger than the 50 MB import limit");
   const buffer = await file.arrayBuffer();
-  const zip = await JSZip.loadAsync(buffer);
+  const zip = await JSZip.loadAsync(buffer).catch((cause: unknown) => {
+    throw new Error("Choose an unencrypted .xlsx file or export a fresh copy from FabuBlox.", { cause });
+  });
   const strings = await sharedStrings(zip);
-  const candidates = await Promise.all((await worksheetNames(zip)).map(async (sheetName) => {
-    const worksheetPart = await locateWorksheetPart(zip, sheetName);
+  const workbook = await workbookDocument(zip);
+  const candidates = await Promise.all(worksheetNames(workbook).map(async (sheetName) => {
+    const worksheetPart = await locateWorksheetPart(zip, workbook, sheetName);
     const rows = await worksheetRows(zip, worksheetPart, strings);
     return { sheetName, worksheetPart, rows, header: findHeader(rows) };
   }));

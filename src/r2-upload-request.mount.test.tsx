@@ -82,7 +82,7 @@ describe("mounted ordinary-image request recovery", () => {
       render(<RouterProvider router={router} />);
       fireEvent.click(await screen.findByRole("button", { name: "+ Add template step" }));
       fireEvent.change(screen.getByRole("textbox", { name: "Step name" }), { target: { value: "Replacement diagram step" } });
-      fireEvent.change(screen.getByRole("button", { name: "Drop a diagram" }).querySelector('input[type="file"]')!, {
+      fireEvent.change(screen.getByLabelText("Drop a diagram", { selector: 'input[type="file"]' }), {
         target: { files: [original] },
       });
       fireEvent.click(screen.getByRole("button", { name: "Add step" }));
@@ -94,7 +94,7 @@ describe("mounted ordinary-image request recovery", () => {
       fireEvent.click(screen.getByRole("button", { name: "Discard upload" }));
       expect(screen.queryByRole("button", { name: "Discard upload" })).toBeNull();
       expect(screen.queryByRole("img", { name: "Selected upload preview" })).toBeNull();
-      fireEvent.change(screen.getByRole("button", { name: "Drop a diagram" }).querySelector('input[type="file"]')!, {
+      fireEvent.change(screen.getByLabelText("Drop a diagram", { selector: 'input[type="file"]' }), {
         target: { files: [replacement] },
       });
       fireEvent.click(screen.getByRole("button", { name: "Add step" }));
@@ -175,8 +175,8 @@ describe("mounted ordinary-image request recovery", () => {
       await screen.findByRole("heading", { name: "Upload template" });
       fireEvent.click(screen.getByRole("button", { name: mode === "new" ? "+ Add template step" : "Edit" }));
       fireEvent.change(screen.getByRole("textbox", { name: "Step name" }), { target: { value: "Prepared step" } });
-      const dropzone = screen.getByRole("button", { name: mode === "new" ? "Drop a diagram" : "Drop another diagram" });
-      fireEvent.change(dropzone.querySelector('input[type="file"]')!, { target: { files: [selected] } });
+      const picker = screen.getByLabelText(mode === "new" ? "Drop a diagram" : "Drop another diagram", { selector: 'input[type="file"]' });
+      fireEvent.change(picker, { target: { files: [selected] } });
       const saveLabel = mode === "new" ? "Add step" : "Save step";
 
       fireEvent.click(screen.getByRole("button", { name: saveLabel }));
