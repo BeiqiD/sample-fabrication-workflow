@@ -20,6 +20,11 @@ See [current capabilities](./docs/CURRENT_DEVELOPMENT_CAPABILITIES.md),
 [main readiness](./docs/MAIN_MERGE_READINESS.md) and the
 [roadmap](./docs/PRODUCT_ROADMAP.md) before enabling a live installation.
 
+On the Access-protected Worker, open **AI** for direct chat or review selected
+page text, project excerpts and sample observations before sending. Bring a
+temporary provider API key or use an administrator-provided connection.
+See [assistant setup, data handling and draft controls](./docs/ASSISTANT_20261216.md).
+
 | Operation | Effect |
 | --- | --- |
 | Storage defaults | Select destinations for new uploads; existing File locations remain authoritative. |
@@ -151,6 +156,7 @@ The recommended workflow needs no persistent local checkout:
    ```
 
    `ALLOWED_EMAILS` is an optional comma-separated second allowlist. Store passwords and tokens as encrypted Worker Secrets.
+   The optional [shared AI connection](./docs/ASSISTANT_20261216.md#administrator-setup) has a separate allowlist and runtime secret.
 8. Run complete validation locally or in GitHub Actions with `npm run verify:ci` before merging a release. For D1 schema changes, run `npm run build:deploy` and then `npm run db:migrate:remote` separately with the intended deployment variables. Workers Builds runs one Vite build, then `deploy:remote` uploads its Worker bundle and static assets without tests, type checks, migration checks, or another build. For a standalone build and deploy, use `npm run deploy`.
 9. Sign in through Access and confirm `/api/ready` returns `{"ok":true}`.
 

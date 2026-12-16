@@ -112,7 +112,9 @@ The [browser check](../scripts/qa/phase5f/browser-deployment.mjs) runs the
 checklist in section 5 on that bundle before the dry run. It uses a synthetic
 workbook and a signed loopback session. It verifies preview and confirmation,
 sample comments, WebP conversion, external links, disabled original-file upload
-on an unconfigured installation, and the actual downloaded ZIP. The test
+on an unconfigured installation, assistant preview and the actual downloaded ZIP.
+The [assistant check](./ASSISTANT_20261216.md) uses a dummy key, verifies that
+unsaved notes stay out of the preview and makes no model call. The test
 compares its contents against the API manifest and the original workbook bytes.
 To repeat it locally after a rehearsal build, set `CHROMIUM_PATH` to the
 installed browser and `PLAYWRIGHT_MODULE_PATH` to the `playwright-core@1.57.0`
