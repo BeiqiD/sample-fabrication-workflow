@@ -297,6 +297,8 @@ try {
     await noDocumentOverflow(page, record.assertions, 'sample-source', matrix.theme);
     await page.goBack(); await visible(page.getByRole('navigation', { name: 'Sample pages' }).getByText('Page 2 of 2', { exact: true }));
     requireDirectoryScope(page, 2);
+    assert.equal(await destination.getAttribute('href'), `/samples/${tail.sampleId}`);
+    assert(await destination.evaluate(row => document.activeElement === row), 'Back should restore the chosen sample');
     await keyboardClick(page.getByRole('navigation', { name: 'Sample pages' }).getByRole('button', { name: 'Previous', exact: true }));
     await visible(page.getByRole('navigation', { name: 'Sample pages' }).getByText('Page 1 of 2', { exact: true }));
     requireDirectoryScope(page, 1); assert.equal(await page.locator('.sample-directory-row').count(), 50);
@@ -316,7 +318,7 @@ try {
     await noDocumentOverflow(page, record.assertions, 'projects-read-retry', matrix.theme);
     for (const [path, heading] of [['/settings/storage', 'Storage'], ['/settings/data', 'Research packages & reports'],
       ['/settings/data/system', 'System backup and recovery'], ['/export', 'Content archive']]) {
-      await page.goto(new URL(path, base).href); await visible(page.getByRole('heading', { name: heading, exact: true }));
+      await page.goto(new URL(path, base).href); await visible(page.getByRole('heading', { name: heading, level: 1, exact: true }));
       if (path === '/settings/storage') await enabled(page.getByRole('button', { name: 'Refresh', exact: true }));
       if (path === '/settings/data') {
         const executor = await actualApi('/packages/executor'); assert.equal(executor.canManage, false);
@@ -332,7 +334,7 @@ try {
       await noDocumentOverflow(page, record.assertions, path, matrix.theme);
     }
     assert.equal(writes.length, 0, 'Directory/navigation/status recovery only reads; it must not replay a mutation');
-    record.assertions.push({ realSamples: 51, page1Rows: 50, page2Rows: 1, preservedScope: true,
+    record.assertions.push({ realSamples: 51, page1Rows: 50, page2Rows: 1, preservedScope: true, restoredSampleFocus: true,
       keyboardRetryAndSourceNavigation: true, touchViewportEmulated: matrix.width === 390, automaticMutations: writes });
   });
   for (const matrix of createCases) await executeCase(`create-lost-ack-${matrix.key}`, matrix, async (page, record) => {
