@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 interface FileDropzoneProps {
   accept: string;
@@ -16,6 +16,9 @@ export function FileDropzone({ accept, file, label, hint, compact = false, disab
   const [previewUrl, setPreviewUrl] = useState("");
   const dragDepth = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const browseRef = useRef<HTMLButtonElement>(null);
+  const hintId = useId();
+  const nameId = useId();
 
   useEffect(() => {
     if (!file?.type.startsWith("image/")) { setPreviewUrl(""); return; }
@@ -32,15 +35,7 @@ export function FileDropzone({ accept, file, label, hint, compact = false, disab
 
   return <div
     className={`file-dropzone${compact ? " compact" : ""}${dragging ? " dragging" : ""}${file ? " has-file" : ""}`}
-    role="button"
-    tabIndex={disabled ? -1 : 0}
-    aria-disabled={disabled}
-    aria-label={file ? `Replace ${file.name}` : label}
-    onClick={(event) => { if (!(event.target as HTMLElement).closest("button")) browse(); }}
-    onKeyDown={(event) => {
-      if (event.target !== event.currentTarget) return;
-      if (event.key === "Enter" || event.key === " ") { event.preventDefault(); browse(); }
-    }}
+    data-disabled={disabled || undefined}
     onDragEnter={(event) => { event.preventDefault(); if (!disabled) { dragDepth.current += 1; setDragging(true); } }}
     onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = disabled ? "none" : "copy"; }}
     onDragLeave={(event) => { event.preventDefault(); dragDepth.current -= 1; if (dragDepth.current <= 0) { dragDepth.current = 0; setDragging(false); } }}
@@ -49,9 +44,21 @@ export function FileDropzone({ accept, file, label, hint, compact = false, disab
       if (!disabled) onFile(event.dataTransfer.files?.[0] ?? null);
     }}
   >
-    <input ref={inputRef} type="file" accept={accept} capture={capture} disabled={disabled} onChange={(event) => { if (!disabled) onFile(event.target.files?.[0] ?? null); }} />
+    <input ref={inputRef} type="file" hidden aria-label={label} accept={accept} capture={capture} disabled={disabled}
+      onChange={(event) => { if (!disabled) onFile(event.target.files?.[0] ?? null); }} />
     {previewUrl && <img src={previewUrl} alt="Selected upload preview" />}
-    <span className="file-drop-copy"><strong>{file ? file.name : label}</strong><small>{file ? `${Math.max(1, Math.round(file.size / 1024))} KB${disabled ? "" : " · drop another file to replace"}` : hint || "Drop a file here or click to browse"}</small></span>
-    {file && <button type="button" className="text-button" disabled={disabled} onClick={(event) => { event.preventDefault(); event.stopPropagation(); if (!disabled) onFile(null); }}>Remove</button>}
+    <span className="file-drop-copy">
+      <button ref={browseRef} type="button" className="file-drop-trigger" disabled={disabled} aria-disabled={disabled}
+        aria-label={file ? `Replace ${file.name}` : undefined} aria-describedby={hintId} onClick={browse}>
+        <strong id={nameId}>{file ? file.name : label}</strong>
+      </button>
+      <small id={hintId}>{file ? `${Math.max(1, Math.round(file.size / 1024))} KB${disabled ? "" : " · drop another file to replace"}` : hint || "Drop a file here or click to browse"}</small>
+    </span>
+    {file && <button type="button" className="text-button" disabled={disabled} aria-describedby={nameId}
+      onClick={(event) => {
+        event.stopPropagation();
+        browseRef.current?.focus({ preventScroll: true });
+        onFile(null);
+      }}>Remove</button>}
   </div>;
 }

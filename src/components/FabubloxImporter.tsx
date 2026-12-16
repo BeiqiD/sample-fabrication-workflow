@@ -318,7 +318,10 @@ export function FabubloxImporter({ onImported }: FabubloxImporterProps) {
         <p className="muted">Create a new process template or import the workbook directly as the next version of an existing one. Nothing is uploaded before confirmation.</p>
       </div>
     </div>
-    <FileDropzone disabled={inputsLocked} accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" file={file} onFile={(nextFile) => void choose(nextFile)} label={busy && !preview && !operation ? "Inspecting workbook…" : "Drop a FabuBlox .xlsx workbook"} hint="Cell values, drawing relationships, anchor rows, and embedded layer-stack diagrams are inspected in the browser." />
+    <FileDropzone disabled={inputsLocked} accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      file={file} onFile={(nextFile) => void choose(nextFile)}
+      label={busy && !preview && !operation ? "Inspecting workbook…" : "Choose or drop a workbook (.xlsx)"}
+      hint="Preview the process steps and diagrams on this device." />
     {familyError && <p className="error-banner" role="alert">{familyError}</p>}
     {error && <p className="error-banner" role="alert">{error}</p>}
     {operation && <section className="card" aria-label="Import request">
