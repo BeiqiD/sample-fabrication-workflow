@@ -263,7 +263,7 @@ export function SamplesPage() {
         <button type="submit" className="button primary compact-button">Apply</button>
       </div>
     </form>}
-    {activeChips.length > 0 && <div className="sample-filter-summary" aria-label="Active sample filters and sorting">
+    {activeChips.length > 0 && <div className="sample-filter-summary" role="group" aria-label="Active sample filters and sorting">
       <div>{activeChips.map((chip) => <button type="button" key={chip.key} onClick={() => removeSetting(chip.key)}
         aria-label={`Remove ${chip.label}`} title={chip.label}>
         <span className="sample-filter-value">{chip.label}</span><span aria-hidden="true">×</span>

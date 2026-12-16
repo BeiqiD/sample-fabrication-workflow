@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, Outlet, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SampleDetail, SampleListResponse } from "../shared/types";
@@ -292,9 +292,13 @@ describe("Sample discovery and creation", () => {
   it("can drop every sample filter while retaining the search and sort", async () => {
     vi.spyOn(api, "listSamples").mockResolvedValueOnce(results()).mockResolvedValueOnce(results([sample]));
     mount("/samples?q=film&status=active&parent=seed&process=Etch&location=Box&sort=code-desc");
+    const filters = within(screen.getByRole("group", { name: "Active sample filters and sorting" }));
+    expect(filters.getAllByRole("button", { name: /^Remove / })).toHaveLength(5);
     fireEvent.click(await screen.findByRole("button", { name: "Clear filters" }));
     await row();
     expect(route()).toBe("/samples?q=film&sort=code-desc");
+    expect(filters.getAllByRole("button", { name: /^Remove / })).toHaveLength(1);
+    expect(filters.getByRole("button", { name: /Remove Sample code/ })).toBeTruthy();
     expect(document.activeElement).toBe(button(/Filter & sort/));
   });
 
