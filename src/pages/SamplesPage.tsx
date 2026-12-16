@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   SAMPLE_STATUSES,
   SAMPLE_STATUS_LABELS,
@@ -10,15 +10,23 @@ import {
   type SampleSummary,
 } from "../../shared/types";
 import { EmptyState } from "../components/EmptyState";
+import { ActionIcon } from "../components/ActionIcon";
+import { PageHeading } from "../components/PageHeading";
+import { SearchField } from "../components/SearchField";
 import { PaginationControls } from "../components/PaginationControls";
+import { ReadStatus } from "../components/ReadStatus";
 import { StatusPill } from "../components/StatusPill";
 import { api } from "../lib/api";
 import { shouldAutoFocusPageField } from "../lib/page-load-autofocus";
+import { useSampleDirectorySearch } from "../lib/use-sample-directory-search";
+import { useSampleDirectoryLinks } from "../lib/sample-directory-navigation";
 import { pageFromSearchParam, setPageParam } from "../lib/pagination";
+import { preferredScrollBehavior } from "../lib/preferred-scroll-behavior";
 import {
   activeSampleDirectorySettingCount,
   applySampleDirectorySettings,
   clearAllSampleDirectorySettings,
+  clearSampleDirectoryFilters,
   clearSampleDirectorySetting,
   defaultSampleDirectorySort,
   hasExplicitSampleDirectorySort,
@@ -43,53 +51,47 @@ function sortLabel(sort: SampleDirectorySort) {
 }
 
 export function SamplesPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const requestedQuery = searchParams.get("q") ?? "";
+  const { searchParams, setSearchParams, requestedQuery, field, clearSearch } = useSampleDirectorySearch();
   const requestedPage = pageFromSearchParam(searchParams.get("page"));
   const settings = sampleDirectorySettings(searchParams);
   const explicitSort = hasExplicitSampleDirectorySort(searchParams);
   const activeSettingCount = activeSampleDirectorySettingCount(searchParams);
   const hasFilters = Boolean(settings.status || settings.location || settings.parent || settings.workflow);
   const [samples, setSamples] = useState<SampleSummary[]>([]);
-  const [query, setQuery] = useState(requestedQuery);
   const [pagination, setPagination] = useState<PaginationMeta>(EMPTY_PAGINATION);
   const [filterOptions, setFilterOptions] = useState<SampleDirectoryFilterOptions>(EMPTY_FILTER_OPTIONS);
   const [filterOptionsError, setFilterOptionsError] = useState(false);
+  const [filterOptionsLoading, setFilterOptionsLoading] = useState(true);
+  const [filterOptionsRefresh, setFilterOptionsRefresh] = useState(0);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterTrigger = useRef<HTMLButtonElement>(null);
   const [draft, setDraft] = useState<SampleDirectorySettings>(settings);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    setQuery(requestedQuery);
-  }, [requestedQuery]);
-
-  useEffect(() => {
-    const normalized = query.trim();
-    if (normalized === requestedQuery) return;
-    const timeout = window.setTimeout(() => {
-      const next = new URLSearchParams(searchParams);
-      if (normalized) next.set("q", normalized); else next.delete("q");
-      next.delete("page");
-      setSearchParams(next, { replace: true });
-    }, 180);
-    return () => window.clearTimeout(timeout);
-  }, [query, requestedQuery, searchParams, setSearchParams]);
+  const readKey = JSON.stringify([requestedQuery, requestedPage, settings]);
+  const [readState, setReadState] = useState({ key: readKey, loading: true, error: "" });
+  const loading = readState.key !== readKey || readState.loading;
+  const error = readState.key === readKey ? readState.error : "";
+  const [refresh, setRefresh] = useState(0);
+  const directory = useSampleDirectoryLinks("/samples", !loading && !error);
 
   useEffect(() => {
     const controller = new AbortController();
+    setFilterOptionsLoading(true);
+    setFilterOptionsError(false);
     api.listSampleDirectoryOptions(controller.signal).then((result) => {
+      if (controller.signal.aborted) return;
       setFilterOptions(result);
       setFilterOptionsError(false);
     }).catch((error: Error) => {
-      if (error.name !== "AbortError") setFilterOptionsError(true);
+      if (!controller.signal.aborted && error.name !== "AbortError") setFilterOptionsError(true);
+    }).finally(() => {
+      if (!controller.signal.aborted) setFilterOptionsLoading(false);
     });
     return () => controller.abort();
-  }, []);
+  }, [filterOptionsRefresh]);
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true);
+    setReadState({ key: readKey, loading: true, error: "" });
     api.listSamples({
       query: requestedQuery,
       page: requestedPage,
@@ -101,22 +103,25 @@ export function SamplesPage() {
       sort: settings.sort,
       signal: controller.signal,
     }).then((result) => {
+      if (controller.signal.aborted) return;
       if (requestedPage > result.pagination.totalPages) {
         setSearchParams((current) => setPageParam(current, "page", result.pagination.totalPages), { replace: true });
         return;
       }
       setSamples(result.samples);
       setPagination(result.pagination);
-      setError("");
+      setReadState({ key: readKey, loading: false, error: "" });
     }).catch((error: Error) => {
-      if (error.name !== "AbortError") setError(error.message);
-    }).finally(() => {
-      if (!controller.signal.aborted) setLoading(false);
+      if (!controller.signal.aborted && error.name !== "AbortError") {
+        setReadState({ key: readKey, loading: false, error: error.message });
+      }
     });
     return () => controller.abort();
   }, [
     requestedPage,
     requestedQuery,
+    readKey,
+    refresh,
     setSearchParams,
     settings.location,
     settings.parent,
@@ -127,7 +132,7 @@ export function SamplesPage() {
 
   function changePage(page: number) {
     setSearchParams(setPageParam(searchParams, "page", page));
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0, behavior: preferredScrollBehavior() });
   }
 
   function toggleFilters() {
@@ -135,19 +140,29 @@ export function SamplesPage() {
     setFiltersOpen((open) => !open);
   }
 
+  function closeFilters() {
+    setFiltersOpen(false);
+    filterTrigger.current?.focus();
+  }
+
   function applyFilters() {
     setSearchParams(applySampleDirectorySettings(searchParams, draft), { replace: true });
-    setFiltersOpen(false);
+    closeFilters();
   }
 
   function removeSetting(key: "status" | "location" | "parent" | "process" | "sort") {
     setSearchParams(clearSampleDirectorySetting(searchParams, key), { replace: true });
-    setFiltersOpen(false);
+    closeFilters();
   }
 
   function clearSettings() {
     setSearchParams(clearAllSampleDirectorySettings(searchParams), { replace: true });
-    setFiltersOpen(false);
+    closeFilters();
+  }
+
+  function clearFilters() {
+    setSearchParams(clearSampleDirectoryFilters(searchParams), { replace: true });
+    closeFilters();
   }
 
   function resetDraft() {
@@ -167,18 +182,18 @@ export function SamplesPage() {
   if (settings.workflow) activeChips.push({ key: "process", label: `Process · ${settings.workflow}` });
   if (explicitSort) activeChips.push({ key: "sort", label: sortLabel(settings.sort) });
 
+  const firstSample = !loading && !error && !samples.length && !requestedQuery && !hasFilters;
+  const newSample = <Link className="button primary core-toolbar-action core-toolbar-icon" to="/samples/new" state={directory.origin} aria-label="New sample" title="New sample">
+    <ActionIcon name="plus" /><span className="core-action-label">New sample</span>
+  </Link>;
+
   return <div className="page samples-page">
-    <div className="page-heading">
-      <div><p className="eyebrow">Permanent archive</p><h1>Samples</h1><p className="lead">Browse sample identity, location, processing state, and complete history.</p></div>
-      <div className="header-actions"><Link className="button primary" to="/samples/new">New sample</Link></div>
-    </div>
-    <label className="search-box sample-directory-search">
-      <span>Search</span>
-      <input autoFocus={shouldAutoFocusPageField()} type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search samples…" />
-    </label>
+    <PageHeading title="Samples" description="Find a sample by code, name, process, or location." actions={!firstSample && newSample} />
+    <SearchField className="sample-directory-search" autoFocus={shouldAutoFocusPageField() && !directory.restoring} {...field} placeholder="Search samples…" />
     <div className="sample-directory-toolbar">
-      <p>{loading ? "Loading samples…" : <><strong>{pagination.total}</strong> {pagination.total === 1 ? "sample" : "samples"}</>}</p>
+      <p aria-live="polite" aria-atomic="true" aria-busy={loading}>{loading ? "Samples" : error ? "Results unavailable" : <><strong>{pagination.total}</strong> {pagination.total === 1 ? "sample" : "samples"}</>}</p>
       <button
+        ref={filterTrigger}
         type="button"
         className={`button compact-button sample-filter-trigger${filtersOpen ? " selected" : ""}`}
         aria-expanded={filtersOpen}
@@ -190,7 +205,14 @@ export function SamplesPage() {
         <span aria-hidden="true">▾</span>
       </button>
     </div>
-    {filtersOpen && <form id="sample-filter-panel" className="card sample-filter-panel" onSubmit={(event) => { event.preventDefault(); applyFilters(); }}>
+    {filtersOpen && <form id="sample-filter-panel" className="card sample-filter-panel"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !event.nativeEvent.isComposing && !event.defaultPrevented) {
+          event.preventDefault();
+          closeFilters();
+        }
+      }}
+      onSubmit={(event) => { event.preventDefault(); applyFilters(); }}>
       <section>
         <div className="sample-filter-section-heading">
           <p className="card-label">Filter</p>
@@ -220,7 +242,8 @@ export function SamplesPage() {
             <datalist id="sample-process-options">{filterOptions.workflows.map((workflow) => <option value={workflow} key={workflow} />)}</datalist>
           </label>
         </div>
-        {filterOptionsError && <p className="sample-filter-options-error">Suggestions are unavailable, but typed filters still work.</p>}
+        {filterOptionsLoading && <p className="card-meta" role="status">Loading filter suggestions…</p>}
+        {filterOptionsError && <div className="sample-filter-options-error" role="status"><p>Suggestions are unavailable, but typed filters still work.</p><button type="button" className="text-button" onClick={() => setFilterOptionsRefresh((value) => value + 1)}>Retry suggestions</button></div>}
       </section>
       <section>
         <div className="sample-filter-section-heading">
@@ -240,22 +263,43 @@ export function SamplesPage() {
         <button type="submit" className="button primary compact-button">Apply</button>
       </div>
     </form>}
-    {activeChips.length > 0 && <div className="sample-filter-summary" aria-label="Active sample filters and sorting">
-      <div>{activeChips.map((chip) => <button type="button" key={chip.key} onClick={() => removeSetting(chip.key)} aria-label={`Remove ${chip.label}`}>{chip.label}<span aria-hidden="true">×</span></button>)}</div>
-      <button type="button" className="text-button" onClick={clearSettings}>Clear all</button>
+    {activeChips.length > 0 && <div className="sample-filter-summary" role="group" aria-label="Active sample filters and sorting">
+      <div>{activeChips.map((chip) => <button type="button" key={chip.key} onClick={() => removeSetting(chip.key)}
+        aria-label={`Remove ${chip.label}`} title={chip.label}>
+        <span className="sample-filter-value">{chip.label}</span><span aria-hidden="true">×</span>
+      </button>)}</div>
+      {activeChips.length > 1 && (samples.length > 0 || error) && <button type="button" className="text-button" onClick={clearSettings}>
+        {explicitSort ? "Reset filters & sort" : "Reset filters"}
+      </button>}
     </div>}
-    {error && <p className="error-banner">{error}</p>}
-    {loading ? <p className="muted">Loading…</p> : samples.length ? <div className="sample-directory">
+    <ReadStatus loading={loading} error={error} loadingMessage="Loading samples…" errorTitle="Samples could not be loaded" retryLabel="Retry samples" onRetry={() => setRefresh((value) => value + 1)} density="compact" />
+    {!loading && !error && (samples.length ? <div className="sample-directory">
       <div className="sample-directory-head" aria-hidden="true"><span>Sample</span><span>Status / location</span><span>Latest process run</span><span>Updated</span></div>
-      {samples.map((sample) => <Link to={`/samples/${sample.id}`} className="sample-directory-row" key={sample.id}>
-        <div className="sample-directory-identity"><div className="sample-identity"><span className="sample-code">{sample.code}</span>{sample.pinned && <span className="sample-pinned">Pinned</span>}</div><strong>{sample.title}</strong>{sample.parentId && <small>Child sample</small>}</div>
-        <div className="sample-directory-state"><StatusPill status={sample.status} /><span>{sample.location || "No location"}</span></div>
-        <div className="sample-directory-workflow"><strong>{sample.latestWorkflowName || "—"}{sample.latestWorkflowVersion != null ? ` · v${sample.latestWorkflowVersion}` : ""}</strong><small>{workflowStateText(sample)}</small></div>
-        <time>{new Date(sample.updatedAt).toLocaleDateString()}</time>
+      {samples.map((sample) => <Link to={`/samples/${sample.id}`} {...directory.rowProps(sample.id)} className="sample-directory-row" key={sample.id}>
+        <div className="sample-directory-identity">
+          <div className="sample-identity"><span className="sample-code">{sample.code}</span>{sample.pinned && <span className="sample-pinned">Pinned</span>}</div>
+          <strong className="directory-sample-name" title={sample.title}>{sample.title}</strong>
+          {sample.parentId && <small>Child sample</small>}
+        </div>
+        <div className="sample-directory-state">
+          <StatusPill status={sample.status} />
+          <span className="directory-location" title={sample.location || undefined}>{sample.location || "No location"}</span>
+        </div>
+        <div className="sample-directory-workflow">
+          {sample.latestWorkflowName && <strong>{sample.latestWorkflowName}{sample.latestWorkflowVersion != null ? ` · v${sample.latestWorkflowVersion}` : ""}</strong>}
+          <small>{workflowStateText(sample)}</small>
+        </div>
+        <time dateTime={sample.updatedAt}>{new Date(sample.updatedAt).toLocaleDateString()}</time>
       </Link>)}
-    </div> : <EmptyState title={requestedQuery || hasFilters ? "No matching samples" : "No samples yet"}>
-      {requestedQuery || hasFilters ? "Adjust the search or remove a filter to see more samples." : "Create the first sample to start its event log."}
-    </EmptyState>}
-    <PaginationControls pagination={pagination} label="Sample pages" disabled={loading} onPageChange={changePage} />
+    </div> : firstSample ? <EmptyState title="No samples yet" actions={newSample}>
+      Create your first sample to track its location, notes, and processing history.
+    </EmptyState> : <EmptyState title="No matching samples" actions={<>
+      {hasFilters && <button className="button core-toolbar-action" type="button" onClick={clearFilters}>Clear filters</button>}
+      {requestedQuery && <button className="button core-toolbar-action" type="button" onClick={clearSearch}>Clear search</button>}
+    </>}>
+      {hasFilters && requestedQuery ? "Clear the filters to search all samples, or keep the filters and try a different term."
+        : hasFilters ? "Clear the filters to see all samples in the same order." : "Try a different sample code, name, process, or location."}
+    </EmptyState>)}
+    {!loading && !error && <PaginationControls pagination={pagination} label="Sample pages" disabled={loading} onPageChange={changePage} />}
   </div>;
 }
