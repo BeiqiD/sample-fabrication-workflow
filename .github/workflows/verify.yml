@@ -14,6 +14,65 @@ permissions:
   statuses: write
 
 jobs:
+  deployment-rehearsal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build the Worker and client with synthetic deployment bindings
+        env:
+          CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef0123456789abcdef"
+          DEPLOY_WORKER_NAME: ci-rehearsal-worker
+          DEPLOY_D1_DATABASE_NAME: ci-rehearsal-database
+          DEPLOY_D1_DATABASE_ID: "12345678-1234-4234-8234-123456789abc"
+          DEPLOY_R2_BUCKET_NAME: ci-rehearsal-assets
+          DEPLOY_WORKERS_DEV: "false"
+        run: npm run build:deploy
+
+      - name: Check the built Worker against the generated D1 and R2 bindings
+        run: |
+          node scripts/verify-deployment-bootstrap.mjs
+          node scripts/qa/phase5f/deployment-fingerprint.mjs > "$RUNNER_TEMP/before-smoke.json"
+
+      - name: Exercise the built Worker with isolated local D1 and R2
+        run: npm run verify:project-worker-artifact
+
+      - name: Verify signed workbook import, sample evidence and ZIP download in Chrome
+        run: |
+          chrome="$(command -v google-chrome || command -v google-chrome-stable)"
+          tools="$RUNNER_TEMP/deployment-browser"
+          npm install --prefix "$tools" --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright-core@1.57.0
+          CHROMIUM_PATH="$chrome" PLAYWRIGHT_MODULE_PATH="$tools/node_modules/playwright-core" \
+            node scripts/qa/phase5f/browser-deployment.mjs
+
+      - name: Rehearse the Wrangler upload with the same artifact
+        run: |
+          out="$(mktemp -d)"
+          npm run deploy:remote -- --dry-run --outdir "$out"
+          node scripts/qa/phase5f/deployment-fingerprint.mjs "$out" > "$RUNNER_TEMP/deployment-rehearsal.json"
+          cmp "$RUNNER_TEMP/before-smoke.json" "$RUNNER_TEMP/deployment-rehearsal.json"
+
+      - name: Preserve the verified deployment checksums
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: deployment-rehearsal
+          path: ${{ runner.temp }}/deployment-rehearsal.json
+          if-no-files-found: error
+
   verify:
     runs-on: ubuntu-latest
     # The complete gate includes native, source, mounted and Worker checks.
@@ -21,10 +80,12 @@ jobs:
     timeout-minutes: 40
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
           cache: npm

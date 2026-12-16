@@ -890,7 +890,8 @@ try {
         attachmentDecoded: true, nativeSourceHrefs: hrefs, theme: matrix.theme,
         projectProjection: matrix.width >= 860 ? 'Map then Reading' : 'Reading' });
       await page.goto(new URL('/settings/storage', base).href);
-      await visible(page.getByRole('heading', { name: 'Storage', exact: true }));
+      // The expanded Settings sidebar also has a Storage group heading.
+      await visible(page.getByRole('heading', { name: 'Storage', exact: true, level: 1 }));
       await noDocumentOverflow(page, record.assertions, 'settings-storage', record.theme);
       await page.goto(new URL('/settings/data', base).href);
       await visible(page.getByRole('heading', { name: 'Research packages & reports', exact: true }));

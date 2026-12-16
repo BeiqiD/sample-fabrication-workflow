@@ -79,6 +79,56 @@ The deploy command uploads that existing Worker bundle and its static assets.
 Tests, TypeScript checks, migration checks, Worker smokes and artifact validation
 run separately with `npm run verify:ci` locally or in GitHub Actions.
 
+On non-`main` pushes and pull requests targeting `main` or
+`v2/backend-foundation`, the [Verify workflow](../.github/workflows/verify.yml)
+also runs a read-only `deployment-rehearsal` job. It builds once with synthetic
+Cloudflare identifiers, checks the generated configuration against the built
+Worker, exercises that artifact with isolated local D1 and R2, and gives the
+same artifact to Wrangler with `--dry-run`. The built Worker must serve
+`/api/health`, reject anonymous requests to `/api/ready`, and return
+`{"ok":true}` to a signed local test identity on `/api/ready`. The ephemeral key
+and the local database stay within the job. No Cloudflare secret is required.
+Workers Builds owns publication to the configured branch's Worker. Confirm the
+serving version and authenticated readiness after publication.
+
+Before the smoke tests, the job fingerprints the complete build directory,
+the generated configuration and redirect, and the npm lockfile. After the
+dry run it checks the Worker module in Wrangler's fresh output directory
+against the tested file and compares both fingerprints. The successful
+`deployment-rehearsal` artifact contains the commit, SHA-256 checksums and
+client file count. It contains no bindings or application data. The Worker
+and lockfile checksums cover the original bytes. The client and build checksums
+cover sorted pairs of relative paths and file digests. For the build checksum,
+the [fingerprint script](../scripts/qa/phase5f/deployment-fingerprint.mjs)
+verifies Vite's `configPath` and `userConfigPath` against this checkout's
+`.wrangler/deploy.jsonc` before serializing the built JSON configuration
+with those two paths relative to the repository. This permits comparison
+between runner workspaces using the same build inputs and synthetic bindings.
+
+Treat the artifact as evidence of a local rehearsal on the runner. Confirm
+the serving version on Cloudflare independently.
+
+The [browser check](../scripts/qa/phase5f/browser-deployment.mjs) runs the
+checklist in section 5 on that bundle before the dry run. It uses a synthetic
+workbook and a signed loopback session. It verifies preview and confirmation,
+sample comments, WebP conversion, external links, disabled original-file upload
+on an unconfigured installation, and the actual downloaded ZIP. The test
+compares its contents against the API manifest and the original workbook bytes.
+To repeat it locally after a rehearsal build, set `CHROMIUM_PATH` to the
+installed browser and `PLAYWRIGHT_MODULE_PATH` to the `playwright-core@1.57.0`
+package directory. Use Node 24 and Python 3.
+
+```sh
+out="$(mktemp -d)"
+node scripts/verify-deployment-bootstrap.mjs
+node scripts/qa/phase5f/deployment-fingerprint.mjs > "$out/before.json"
+npm run verify:project-worker-artifact
+node scripts/qa/phase5f/browser-deployment.mjs
+npm run deploy:remote -- --dry-run --outdir "$out/prepared"
+node scripts/qa/phase5f/deployment-fingerprint.mjs "$out/prepared" > "$out/after.json"
+cmp "$out/before.json" "$out/after.json"
+```
+
 Apply schema changes separately with `npm run db:migrate:remote` before deploying
 a release that needs them. A normal code deployment does not run migrations.
 For a standalone build and deploy, run `npm run deploy`; `deploy:remote` consumes

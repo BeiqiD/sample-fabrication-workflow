@@ -137,7 +137,7 @@ const slots: Slot[] = [
 ];
 const ENTRIES = slots.map((s) => `SELECT '${s.kind}' consumer_kind,x.${s.id ?? "id"} consumer_id,${s.sub ? `x.${s.sub}` : "''"} consumer_sub_id,'${s.slot}' file_slot,
   x.${s.file} file_id,${s.asset ? `x.${s.asset}` : "NULL"} asset_id,${s.managed ? `x.${s.managed}` : "NULL"} managed_id,${s.direct ?? "NULL"} direct_key,
-  ${s.purpose} purpose FROM ${s.table} x WHERE (SELECT count<=${MAX_LIVE_CONSUMER_SOURCE_ROWS} AND key_bytes<=${MAX_LIVE_CONSUMER_SOURCE_KEY_BYTES} FROM source_scope) ${s.where ? `AND (${s.where})` : ""}`);
+  ${s.purpose} purpose FROM ${s.table} x${s.where ? ` WHERE ${s.where}` : ""}`);
 function hydrate(part: "source" | "related") {
   return "CASE " + slots.map((s) => `WHEN p.consumer_kind='${s.kind}' AND p.file_slot='${s.slot}' THEN
     (SELECT ${part === "source" ? object("x", s.columns) : s.related ?? "'{}'"} FROM ${s.table} x
@@ -180,10 +180,17 @@ export function liveConsumerMetadataSql(evidenceLimit: number, selection: "after
       ...(table === "events" ? ["asset_key", "metadata_json"] : table === "imports" ? ["workbook_asset_key", "manifest_asset_key"] : table === "template_versions" ? ["source_asset_key"] : [])].filter((v): v is string => Boolean(v))))];
     return `(SELECT COALESCE(sum(${columns.map((c) => `COALESCE(length(CAST(${c} AS BLOB)),0)`).join("+")}),0) FROM (SELECT ${columns.join(",")} FROM ${table} LIMIT ${MAX_LIVE_CONSUMER_SOURCE_ROWS + 1}))`;
   }).join("+");
+  // Referencing source_scope in every slot exceeds SQLite 3.54's expanded
+  // cursor limit. Gate the whole UNION before hydration. SQLite LIMIT 0 skips
+  // all entries and LIMIT -1 admits every slot in the qualified inventory.
   return `WITH source_scope AS MATERIALIZED (SELECT ${scope} count,${keyBytes} key_bytes), entries_relational AS MATERIALIZED (${ENTRIES.slice(0, 5).join(" UNION ALL ")}),
   entries_content AS MATERIALIZED (${ENTRIES.slice(5, 8).join(" UNION ALL ")}),
   entries_direct AS MATERIALIZED (${ENTRIES.slice(8).join(" UNION ALL ")}),
-  entries AS (SELECT * FROM entries_relational UNION ALL SELECT * FROM entries_content UNION ALL SELECT * FROM entries_direct), located AS (
+  entries AS (
+    SELECT * FROM entries_relational UNION ALL SELECT * FROM entries_content UNION ALL SELECT * FROM entries_direct
+    LIMIT (SELECT CASE WHEN count<=${MAX_LIVE_CONSUMER_SOURCE_ROWS} AND key_bytes<=${MAX_LIVE_CONSUMER_SOURCE_KEY_BYTES}
+      THEN -1 ELSE 0 END FROM source_scope)
+  ), located AS (
     SELECT e.*,COALESCE(e.direct_key,a.r2_key) r2_key,m.provider managed_provider,m.object_key managed_key,a.import_id
     FROM entries e LEFT JOIN assets a ON a.id=e.asset_id OR (e.asset_id IS NULL AND a.r2_key=e.direct_key) LEFT JOIN managed_storage_objects m ON m.id=e.managed_id
   ), page AS (SELECT * FROM located WHERE ?1=0 OR (consumer_kind,consumer_id,consumer_sub_id,file_slot)${selection === "exact" ? "=" : ">"}(?2,?3,?4,?5)

@@ -2,7 +2,10 @@ import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { referenceTestDatabase, SqliteD1Database } from "../reference-test-support";
 import { registerLegacyInventory } from "./legacy-inventory";
-import { MAX_LIVE_CONSUMER_SOURCE_KEY_BYTES, MAX_LIVE_CONSUMER_SOURCE_ROWS, readFileConsumerBaseline, type LiveConsumerDatabase, type LiveConsumerKey } from "./live-consumer-baseline";
+import {
+  liveConsumerMetadataSql, MAX_LIVE_CONSUMER_PAGE_BYTES, MAX_LIVE_CONSUMER_SOURCE_KEY_BYTES,
+  MAX_LIVE_CONSUMER_SOURCE_ROWS, readFileConsumerBaseline, type LiveConsumerDatabase, type LiveConsumerKey,
+} from "./live-consumer-baseline";
 
 const NOW = "2026-09-25T12:00:00.000Z";
 const HASH = "a".repeat(64);
@@ -13,13 +16,16 @@ function fixture() {
   const sessions: string[] = [];
   const db: LiveConsumerDatabase = { prepare: (q) => local.prepare(q), withSession: (constraint) => { sessions.push(constraint); return local; } };
   sql.prepare("INSERT INTO samples(id,code,title,created_at,updated_at) VALUES('s','S','Sample',?,?)").run(NOW, NOW);
-  return { sql, db, local, sessions };
+  const insertImport = sql.prepare(
+    "INSERT INTO imports(id,status,source_filename,source_sha256,sheet_name,template_type,workbook_asset_key,created_at) VALUES(?,'ready','private-workbook.xlsx',?,'sheet','process',?,?)",
+  );
+  function imported(id = "import", key: string | null = "key") {
+    insertImport.run(id, HASH, key, NOW);
+  }
+  return { sql, db, local, sessions, imported };
 }
 function asset(sql: DatabaseSync, id = "asset", key = "key", hash = HASH) {
   sql.prepare("INSERT INTO assets(id,r2_key,original_name,mime_type,byte_size,status,sha256,created_at) VALUES(?,?,'private-name.png','image/png',10,'ready',?,?)").run(id, key, hash, NOW);
-}
-function imported(sql: DatabaseSync, id = "import", key: string | null = "key") {
-  sql.prepare("INSERT INTO imports(id,status,source_filename,source_sha256,sheet_name,template_type,workbook_asset_key,created_at) VALUES(?,'ready','private-workbook.xlsx',?,'sheet','process',?,?)").run(id, HASH, key, NOW);
 }
 async function mapping(local: SqliteD1Database, key = "key") {
   await registerLegacyInventory(local, { observedAt: NOW, observations: [{ storeKind: "r2", provider: "r2", objectKey: key,
@@ -34,8 +40,8 @@ afterEach(() => { databases.splice(0).forEach((db) => db.close()); vi.unstubAllG
 
 describe("bounded live consumer metadata baseline", () => {
   it("reads a populated ready-to-verify source once on primary without writes or provider IO", async () => {
-    const { sql, db, local, sessions } = fixture();
-    asset(sql); imported(sql); await mapping(local);
+    const { sql, db, local, sessions, imported } = fixture();
+    asset(sql); imported(); await mapping(local);
     const fetcher = vi.fn(() => { throw new Error("No provider capability"); }); vi.stubGlobal("fetch", fetcher);
     const changes = sql.prepare("SELECT total_changes() n").get()!.n;
     local.resetQueryCount();
@@ -53,9 +59,9 @@ describe("bounded live consumer metadata baseline", () => {
   });
 
   it("separates pending content, a missing registry, and cross-purpose aliases", async () => {
-    const { sql, db, local } = fixture(); asset(sql); imported(sql); await mapping(local); comment(sql, false);
+    const { sql, db, local, imported } = fixture(); asset(sql); imported(); await mapping(local); comment(sql, false);
     sql.prepare("INSERT INTO events(id,sample_id,kind,asset_key,metadata_json,created_at) VALUES('event','s','image','key','{\"action\":\"sample_record\"}',?)").run(NOW);
-    imported(sql, "missing", "not-registered");
+    imported("missing", "not-registered");
     const result = await readFileConsumerBaseline(db);
     expect(result.records.find((r) => r.key.consumerId === "item")!.status).toBe("pending_no_locator");
     expect(result.records.find((r) => r.key.consumerId === "missing")!.status).toBe("unavailable");
@@ -69,7 +75,7 @@ describe("bounded live consumer metadata baseline", () => {
     sql.prepare("UPDATE comment_submission_items SET sha256=? WHERE id='item'").run("b".repeat(64));
     const record = (await readFileConsumerBaseline(db)).records[0];
     expect(record.status).toBe("ambiguous"); expect(record.reasons).toContain("expected_byte_metadata_conflict");
-    const importedSource = fixture(); asset(importedSource.sql); imported(importedSource.sql); await mapping(importedSource.local);
+    const importedSource = fixture(); asset(importedSource.sql); importedSource.imported(); await mapping(importedSource.local);
     importedSource.sql.prepare("UPDATE imports SET source_sha256=? WHERE id='import'").run("b".repeat(64));
     expect((await readFileConsumerBaseline(importedSource.db)).records[0].reasons).toContain("expected_byte_metadata_conflict");
   });
@@ -123,11 +129,36 @@ describe("bounded live consumer metadata baseline", () => {
   });
 
   it("enforces installation source qualification caps before metadata hydration", { timeout: 20_000 }, async () => {
-    const a = fixture();
-    a.sql.exec("BEGIN"); for (let index = 0; index <= MAX_LIVE_CONSUMER_SOURCE_ROWS; index++) imported(a.sql, `i${index}`, null); a.sql.exec("COMMIT");
-    await expect(readFileConsumerBaseline(a.db)).rejects.toThrow(/source row bound/);
-    const b = fixture();
-    b.sql.prepare("INSERT INTO events(id,sample_id,kind,metadata_json,created_at) VALUES('large','s','image',?,?)").run(JSON.stringify({ body: "x".repeat(MAX_LIVE_CONSUMER_SOURCE_KEY_BYTES) }), NOW);
-    await expect(readFileConsumerBaseline(b.db)).rejects.toThrow(/source key byte bound/);
+    const page = (local: SqliteD1Database) =>
+      local.compiledStatement(liveConsumerMetadataSql(1)).get(0, "", "", "", "", 2, 1, MAX_LIVE_CONSUMER_PAGE_BYTES)!;
+    const rows = fixture();
+    // The migrations already seed source rows, even in an empty installation.
+    const seeded = page(rows.local);
+    const importsAtLimit = MAX_LIVE_CONSUMER_SOURCE_ROWS - Number(seeded.source_row_count);
+    rows.sql.exec("BEGIN");
+    rows.imported("i0");
+    for (let index = 1; index < importsAtLimit; index++) {
+      rows.imported(`i${index}`, null);
+    }
+    expect(page(rows.local)).toMatchObject({ source_row_count: MAX_LIVE_CONSUMER_SOURCE_ROWS, record_count: 1 });
+    for (let index = importsAtLimit; index <= MAX_LIVE_CONSUMER_SOURCE_ROWS; index++) {
+      rows.imported(`i${index}`, null);
+    }
+    rows.sql.exec("COMMIT");
+    await expect(readFileConsumerBaseline(rows.db)).rejects.toThrow(/source row bound/);
+
+    const bytes = fixture();
+    // The event contributes its ID, asset key and metadata as UTF-8 bytes.
+    const padding = MAX_LIVE_CONSUMER_SOURCE_KEY_BYTES - Number(seeded.source_key_bytes) - Buffer.byteLength('largekey{"body":""}');
+    bytes.sql.prepare("INSERT INTO events(id,sample_id,kind,asset_key,metadata_json,created_at) VALUES('large','s','image','key',?,?)")
+      .run(JSON.stringify({ body: "x".repeat(padding) }), NOW);
+    expect(page(bytes.local)).toMatchObject({ source_key_bytes: MAX_LIVE_CONSUMER_SOURCE_KEY_BYTES, record_count: 1 });
+    bytes.imported("i", null); // One additional byte, without adding a visible slot.
+    await expect(readFileConsumerBaseline(bytes.db)).rejects.toThrow(/source key byte bound/);
+
+    // SQL itself must withhold metadata for both over-limit sources.
+    for (const { local } of [rows, bytes]) {
+      expect(page(local)).toMatchObject({ page_count: 0, record_count: 0, payload_bytes: 0, records_json: "[]" });
+    }
   });
 });

@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { referenceTestDatabase, SqliteD1Database } from "../reference-test-support";
 import { d1FileJobDatabase } from "../files/jobs/d1-repository";
 import { buildPackageSnapshotStatements, previewPackageSnapshot, readPackageSnapshot } from "./snapshot";
+import { RESEARCH_PACKAGE_MAX_RECORDS } from "../../shared/contracts/research-package-api";
 import { sha256Hex, stableJson, hashRecipeManifest, hashStepDefinition } from "../../shared/domain/content-addressing";
 import { validateResearchPackage, researchRecordsDocument } from "../../shared/contracts/research-package";
 import { nativeAcceptanceFixture } from "../uploads/native-acceptance-test-support";
@@ -29,9 +30,9 @@ async function definitions(sql: DatabaseSync) {
   sql.prepare("INSERT INTO template_steps(id,template_version_id,logical_step_key,position,definition_hash) VALUES('template-step','template','step:0',0,?)").run(definition.hash);
   return definition;
 }
-function addRun(sql: DatabaseSync, sample: string, run: string, step: string, definition: string) {
+function addRun(sql: DatabaseSync, sample: string, run: string, step: string, definition: string, sequence = 1) {
   sql.prepare(`INSERT INTO runs(id,sample_id,recipe_family_id,template_version_id,sequence_no,run_group_id,template_name_snapshot,template_type_snapshot,
-    template_version_snapshot,created_at) VALUES(?,?,'family','template',1,?,'Fixture template','module',1,?)`).run(run, sample, `group-${run}`, time);
+    template_version_snapshot,created_at) VALUES(?,?,'family','template',?,?,'Fixture template','module',1,?)`).run(run, sample, sequence, `group-${run}`, time);
   sql.prepare("INSERT INTO run_steps(id,run_id,position,definition_hash,created_at,updated_at) VALUES(?,?,0,?,?,?)").run(step, run, definition, time, time);
 }
 function project(sql: DatabaseSync, refs: Array<[string, string]>, projectId = "project") {
@@ -60,6 +61,80 @@ describe("authorized selective research snapshot", () => {
     expect(snapshot.records.some(record => record.kind === "stepDefinition" && record.sourceId === definition.hash)).toBe(true);
     const { records, ...manifest } = snapshot;
     await expect(validateResearchPackage(manifest, researchRecordsDocument(records))).resolves.toMatchObject({ roots: input.roots });
+    expect(sql.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+  }, 30_000);
+
+  it("follows verification history without expanding context Runs, tombstones or other Sample history", async () => {
+    const sql = referenceTestDatabase({ throughMigration: generation }); databases.push(sql);
+    for (const sample of ["selected", "tombstone"]) addSample(sql, sample);
+    const definition = await definitions(sql);
+    for (const [i, name] of ["previous", "support", "plan", "predecessor", "other", "target"].entries()) {
+      addRun(sql, "selected", name, "step-" + name, definition.hash, i + 1);
+      sql.prepare("UPDATE runs SET status='complete',completed_at=? WHERE id=?").run(time, name);
+    }
+    sql.prepare("UPDATE runs SET predecessor_run_id='predecessor' WHERE id='target'").run();
+    sql.prepare(`INSERT INTO run_plan_revisions(id,run_id,revision_no,template_version_id,created_at)
+      VALUES('plan-revision','plan',1,'template',?)`).run(time);
+    const verify = sql.prepare(`INSERT INTO state_verifications(id,sample_id,after_run_step_id,previous_verification_id,run_plan_revision_id,result,created_at)
+      VALUES(?,'selected',?,?,?,'matched',?)`);
+    verify.run("before", "step-previous", null, null, time);
+    verify.run("current", "step-target", "before", "plan-revision", time);
+    verify.run("incidental", "step-predecessor", null, null, time);
+    sql.prepare("INSERT INTO state_verification_steps VALUES('current','step-support',0)").run();
+    project(sql, [["run", "target"], ["run_step", "step-target"], ["sample", "tombstone"]]);
+    sql.prepare("UPDATE reference_targets SET tombstoned_at=? WHERE target_id='tombstone'").run(time);
+
+    const db = adapter(sql), roots = [{ kind: "project" as const, id: "project" }];
+    const preview = await previewPackageSnapshot(db, { roots, actor: "actor@example.test", kind: "data_package" });
+    const expected = ["plan", "predecessor", "previous", "support", "target"];
+    expect(preview.dependencies.filter(row => row.targetType === "run").map(row => row.id)).toEqual(expected);
+    expect(preview.dependencies.filter(row => row.targetType === "sample").map(row => row.id)).toEqual(["selected"]);
+    expect(sql.prepare("SELECT count(*) n FROM research_package_jobs").get()!.n).toBe(0);
+    const input = job(sql, "context", roots);
+    await db.batch(buildPackageSnapshotStatements(db, input));
+    const snapshot = await readPackageSnapshot(db, input.jobId);
+    expect(snapshot.counts).toEqual(preview.counts);
+    expect(snapshot.records.filter(row => row.kind === "run").map(row => row.sourceId)).toEqual(expected);
+    expect(snapshot.records.filter(row => row.kind === "stateVerification").map(row => row.sourceId)).toEqual(["before", "current"]);
+    expect(snapshot.records.filter(row => row.kind === "runStep").map(row => row.sourceId)).toEqual(expected.map(id => "step-" + id));
+    expect(snapshot.records.find(row => row.sourceId === "project-reference-2")?.data.resolution).toBe("deleted");
+    expect(sql.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+  }, 30_000);
+
+  it("agrees at the exact record limit and rolls back capture one Step beyond it", async () => {
+    const sql = referenceTestDatabase({ throughMigration: generation }); databases.push(sql);
+    addSample(sql, "one");
+    const definition = await definitions(sql);
+    addRun(sql, "one", "run", "first", definition.hash);
+    const db = adapter(sql), roots = [{ kind: "sample" as const, id: "one" }];
+    const preview = () => previewPackageSnapshot(db, { roots, actor: "actor@example.test", kind: "data_package" });
+    const initial = await preview();
+    const extra = RESEARCH_PACKAGE_MAX_RECORDS - initial.counts.records;
+    // Plan revisions exercise a one-to-many projection while sharing the
+    // same recipe. A final Step crosses the budget through another kind.
+    const addPlan = sql.prepare(`INSERT INTO run_plan_revisions(id,run_id,revision_no,template_version_id,created_at)
+      VALUES(?,'run',?,'template',?)`);
+    for (let revision = 1; revision <= extra; revision++) addPlan.run("revision-" + revision, revision, time);
+    const full = await preview();
+    expect(full.counts).toEqual({ records: RESEARCH_PACKAGE_MAX_RECORDS, files: 0, bytes: 0 });
+    expect(full.capabilities.dataPackage.available).toBe(true);
+    const accepted = job(sql, "at-limit", roots);
+    await db.batch(buildPackageSnapshotStatements(db, accepted));
+    const count = sql.prepare("SELECT count(*) n FROM research_package_records WHERE job_id=?");
+    expect(count.get(accepted.jobId)!.n).toBe(RESEARCH_PACKAGE_MAX_RECORDS);
+
+    sql.prepare(`INSERT INTO run_steps(id,run_id,position,definition_hash,created_at,updated_at)
+      VALUES('excess','run',1,?,?,?)`).run(definition.hash, time, time);
+    const over = await preview();
+    expect(over.counts.records).toBe(RESEARCH_PACKAGE_MAX_RECORDS + 1);
+    expect(over.dependencies).toEqual([]);
+    for (const capability of [over.capabilities.dataPackage, over.capabilities.report]) {
+      expect(capability).toEqual({ available: false, reasons: ["package_budget_exceeded"] });
+    }
+    const rejected = job(sql, "over-limit", roots);
+    await expect(db.batch(buildPackageSnapshotStatements(db, rejected))).rejects.toThrow();
+    expect(count.get(rejected.jobId)!.n).toBe(0);
+    expect(count.get(accepted.jobId)!.n).toBe(RESEARCH_PACKAGE_MAX_RECORDS);
     expect(sql.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
   }, 30_000);
 

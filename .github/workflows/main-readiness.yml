@@ -7,6 +7,7 @@ on:
       - codex/main-readiness-request-recovery
       - codex/performance-readiness-fixes
       - codex/storage-onboarding-seed
+      - codex/v3-continuous-delivery-20261215
       - v2/backend-foundation
     paths:
       - .github/workflows/main-readiness.yml
@@ -88,7 +89,7 @@ jobs:
         run: printf 'HANDOVER_OUTPUT=%s/two-version-%s-%s\n' "$RUNNER_TEMP" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
 
       - name: Check out current candidate
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           # For pull_request, github.sha is the proposed merge with its base.
           # Rehearse the same combination that the main Verify gate checks.
@@ -96,14 +97,14 @@ jobs:
           persist-credentials: false
 
       - name: Check out the exact earlier version
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: abdc2d98541c01e887bbea540c50bb07a7e1cab5
           path: .handover-version-a
           persist-credentials: false
 
       - name: Set up pinned Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24.19.0'
           cache: npm
@@ -134,7 +135,7 @@ jobs:
 
       - name: Retain reports and screenshots only
         if: ${{ always() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: two-version-handover-${{ github.run_id }}-${{ github.run_attempt }}
           if-no-files-found: warn
@@ -162,13 +163,13 @@ jobs:
         run: printf 'CURRENT_MIGRATION_OUTPUT=%s/current-migrations-%s-%s\n' "$RUNNER_TEMP" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
 
       - name: Check out candidate
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Set up pinned Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24.19.0'
           cache: npm
@@ -181,7 +182,7 @@ jobs:
 
       - name: Retain reports and original CLI diagnostics only
         if: ${{ always() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: populated-current-migrations-${{ github.run_id }}-${{ github.run_attempt }}
           if-no-files-found: warn

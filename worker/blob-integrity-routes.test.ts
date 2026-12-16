@@ -1,5 +1,6 @@
-import { DatabaseSync, type StatementSync } from "node:sqlite";
+import { DatabaseSync, type SQLInputValue, type StatementSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { useReferenceDatabaseCopies } from "../test/pristine-reference-database";
 import { sha256Hex } from "../shared/content-addressing";
 import { runBlobGarbageCollection } from "./blob-lifecycle/gc";
 import { reapStaleFabubloxImports } from "./fabublox-import-recovery";
@@ -7,12 +8,12 @@ import { encodeReferenceRouteId } from "../shared/reference-destinations";
 import worker from "./index";
 import {
   REFERENCE_FIXTURE_IDS,
-  referenceTestDatabase,
   seedReferenceGraph,
   SqliteD1Database,
 } from "./reference-test-support";
 import type { Env } from "./types";
 
+const referenceTestDatabase = useReferenceDatabaseCopies();
 const IMPORT_NAMESPACE = JSON.stringify({
   kind: "local-r2", installationId: "b72529f0-273b-4b72-9fc7-155a93461d83", bucketName: "fixture-assets",
 });
@@ -49,10 +50,10 @@ class HookedD1Statement {
   constructor(
     private readonly owner: HookedD1Database,
     readonly sql: string,
-    private readonly bindings: unknown[] = [],
+    private readonly bindings: SQLInputValue[] = [],
   ) {}
 
-  bind(...bindings: unknown[]) {
+  bind(...bindings: SQLInputValue[]) {
     return new HookedD1Statement(this.owner, this.sql, bindings);
   }
 

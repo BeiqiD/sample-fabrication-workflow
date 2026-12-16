@@ -138,11 +138,14 @@ SQLite quick-check, foreign-key checks, native D1/Wrangler statement splitting a
 version-specific nonempty recovery. Whole-file SQLite success alone is insufficient.
 
 The shared [verification plan](../scripts/verification-plan.mjs) currently has
-12 canonical leaves, including source/native/mounted, contract checks, migrations,
-Worker smokes and one build. CI uses local bindings; deploy mode uses the deploy
-build and final isolated artifact smoke. Passing one profile does not establish
-an actual remote/provider pass. Retain the default Vitest deadline and individual
-case limits; a larger job budget is not evidence of a performance repair.
+16 checks, including source/native/mounted tests, contract checks, migrations,
+Worker smokes and one build. `npm run verify:ci` uses local bindings.
+`npm run verify:v3-deployment` uses the deploy build and final isolated artifact
+smoke. The read-only [deployment rehearsal](DEPLOYMENT.md#3-connect-the-fork-to-cloudflare-workers-builds)
+in GitHub Actions also checks binding agreement and a dry run of the upload.
+Verify the serving version and provider behavior separately. Retain the default
+Vitest deadline and individual case limits. Record performance improvements
+against those same limits.
 
 ## Merge and forward deployment
 

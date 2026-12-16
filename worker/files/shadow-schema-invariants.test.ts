@@ -1,12 +1,13 @@
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import { referenceTestDatabase } from "../reference-test-support";
+import { useReferenceDatabaseCopies } from "../../test/pristine-reference-database";
 
 const NOW = "2026-09-25T00:00:00.000Z";
 const SHA = "a".repeat(64);
+const openDatabase = useReferenceDatabaseCopies();
 const databases: DatabaseSync[] = [];
 function database() {
-  const db = referenceTestDatabase();
+  const db = openDatabase();
   databases.push(db);
   db.exec("PRAGMA foreign_keys=ON");
   return db;

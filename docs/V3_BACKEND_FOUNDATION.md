@@ -265,11 +265,13 @@ the following are true:
   recorded;
 - generated configuration points only to isolated v3 resources.
 
-Remote migration/deployment commands run the blob-lifecycle gate, the detailed
-reference suite, Wrangler migration verification, the local Worker/D1 resolver
-smoke, the complete test suite, and the deployment build before touching remote
-resources. This requirement applies even though the v3 Worker, D1 database,
-and R2 bucket are isolated from `main`.
+Run the [verification commands](./DEPLOYMENT.md#v3-integration-branch-gate)
+separately on the exact release candidate. The remote commands do not run
+these tests. For a schema change, `npm run db:migrate:remote` regenerates
+configuration, checks the built bindings and applies the reviewed migrations.
+`npm run deploy:remote` uploads the existing build. Follow the
+[development handoff](./V3_DEVELOPMENT_INTEGRATION_RUNBOOK.md#merge-and-forward-deployment)
+to confirm backup evidence, serving version and authenticated readiness.
 
 ## Isolated preview deployment
 

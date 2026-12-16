@@ -103,15 +103,24 @@ export class SqliteD1Database {
 
 export function referenceTestDatabase(options: { throughMigration?: string } = {}) {
   const database = new DatabaseSync(":memory:");
+  try {
+    applyReferenceTestMigrations(database, { throughMigration: options.throughMigration });
+    return database;
+  } catch (error) { database.close(); throw error; }
+}
+
+export function applyReferenceTestMigrations(
+  database: DatabaseSync,
+  options: { throughMigration?: string; afterMigration?: string },
+) {
   const migrationDirectory = new URL("../migrations/", import.meta.url);
   // This fixture qualifies the frozen Worker/V24 protocols. Portable current
   // tests install the reviewed Node catalog rather than silently upgrading it.
   const throughMigration = options.throughMigration ?? "0022_fp5_recovery_evidence.sql";
   for (const filename of readdirSync(migrationDirectory).filter((name) => name.endsWith(".sql")
-    && name <= throughMigration).sort()) {
+    && name > (options.afterMigration ?? "") && name <= throughMigration).sort()) {
     database.exec(readFileSync(new URL(filename, migrationDirectory), "utf8"));
   }
-  return database;
 }
 
 export const REFERENCE_FIXTURE_IDS = {

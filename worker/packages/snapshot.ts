@@ -10,7 +10,10 @@ import {
   RESEARCH_PACKAGE_MAX_RECORD_BYTES, checkedResearchPackageManifest, checkedResearchReportManifest,
 } from "../../shared/contracts/research-package";
 import { sha256Hex, stableJson } from "../../shared/domain/content-addressing";
-import { PACKAGE_SNAPSHOT_CLOSURE_SQL, PACKAGE_SNAPSHOT_CONTEXT_CLOSURE_SQL, PACKAGE_SNAPSHOT_ROOTS_SQL, packageCaptureBindings } from "./snapshot-closure";
+import {
+  PACKAGE_SNAPSHOT_CLOSURE_SQL, PACKAGE_SNAPSHOT_CONTEXT_CLOSURE_SQL, PACKAGE_SNAPSHOT_ROOTS_SQL,
+  packageCaptureBindings, isScopedSource, scopedRowsSql, type ScopedProjection,
+} from "./snapshot-closure";
 import { packageUnionAllCtes } from "./snapshot-sql";
 
 export interface PackageSnapshotInput {
@@ -128,20 +131,34 @@ function dataExpression(kind: ResearchRecordKind, field: string, managed = false
   const rule = RESEARCH_PACKAGE_CATALOG[kind].fields[field];
   return rule.type === "json" ? `json(s.${field})` : `s.${field}`;
 }
-function recordSelectSql(kind: ResearchRecordKind, ordinal: number, managed = false) {
+function recordFields(kind: ResearchRecordKind, ordinal: number, managed = false) {
   const definition = RESEARCH_PACKAGE_CATALOG[kind], ids = definition.id.map(field => field === "asset_id" ? `'asset:'||s.${field}` : `s.${field}`);
   const sourceId = kind === "fileAlias" ? `${managed ? "'managed:'" : "'asset:'"}||s.id` : ids.length === 1 ? ids[0] : `json_array(${ids.join(",")})`;
   const revision = definition.revision.scheme === "snapshot" ? "(SELECT captured_at FROM capture)"
     : definition.revision.scheme === "contentHash" ? sourceId : `s.${definition.revision.field}`;
   const data = `json_object(${Object.keys(definition.fields).flatMap(field => [quote(field), dataExpression(kind, field, managed)]).join(",")})`;
-  return `SELECT (SELECT job_id FROM capture),${quote(kind)},${sourceId},
-      json_object('kind',${quote(kind)},'sourceId',${sourceId}||'','sourceRevision',json_object('scheme',${quote(definition.revision.scheme)},'value',${revision}),'data',${data}),
-      ${ordinal} FROM ${managed ? "selected_managed" : selected[kind]} s`;
+  return [quote(kind), sourceId,
+    `json_object('kind',${quote(kind)},'sourceId',${sourceId}||'','sourceRevision',json_object('scheme',${quote(definition.revision.scheme)},'value',${revision}),'data',${data})`,
+    String(ordinal)];
+}
+
+function captureRecordCtes() {
+  const columns = ["record_kind", "source_id", "record_json", "ordinal"];
+  const scopes: ScopedProjection[] = [], leaves: string[] = [];
+  RESEARCH_RECORD_KINDS.forEach((kind, index) => {
+    const table = selected[kind], fields = recordFields(kind, index);
+    if (isScopedSource(table)) scopes.push({ table, fields });
+    else leaves.push(`SELECT ${fields.join(",")} FROM ${kind === "fileDerivation" ? "pinned_derivations" : table} s`);
+  });
+  const managedAlias = recordFields("fileAlias", RESEARCH_RECORD_KINDS.indexOf("fileAlias"), true);
+  leaves.push(`SELECT ${managedAlias.join(",")} FROM selected_managed s`, importedClaimSelectSql());
+  return `${scopedRowsSql("scoped_records", columns, scopes)},
+    ${packageUnionAllCtes("captured_records", columns, ["SELECT * FROM scoped_records", ...leaves])}`;
 }
 function importedClaimSelectSql() {
   const currentFile = (field: "source" | "derived") => `(SELECT logical_file_id FROM captured_files
     WHERE source_file_id=c.${field}_file_id AND source_alias_id IS ('asset:'||c.${field}_asset_id))`;
-  return `SELECT (SELECT job_id FROM capture),c.record_kind,c.destination_id,
+  return `SELECT c.record_kind,c.destination_id,
     CASE WHEN c.record_kind='fileDerivation' THEN json_set(c.record_json,'$.sourceId',c.destination_id,
       '$.sourceRevision',json_object('scheme','snapshot','value',(SELECT captured_at FROM capture)),
       '$.data.trust_state','imported_unverified','$.data.derivedPackageFileId',${currentFile("derived")},'$.data.sourcePackageFileId',${currentFile("source")})
@@ -164,11 +181,9 @@ export function buildPackageSnapshotStatements(db: JobSqlDatabase, input: Packag
         AND j.accepted_at=? AND j.kind=?),1,json('Package source authorization or identity changed'))`)
     .bind(...bindings, input.jobId, input.actor, input.packageId, input.sourceInstallationId, input.createdAt, kind)];
   if (kind === "data_package") statements.push(db.prepare(`${PACKAGE_SNAPSHOT_CLOSURE_SQL} SELECT iif(
-    NOT EXISTS(SELECT 1 FROM required_bindings b WHERE b.file_id IS NULL OR b.resolution_state<>'resolved'
-      OR NOT EXISTS(SELECT 1 FROM selected_files f WHERE f.file_id=b.file_id AND (b.expected_purpose IS NULL OR b.expected_purpose=f.purpose)))
-    AND(NOT EXISTS(SELECT 1 FROM required_bindings) OR EXISTS(SELECT 1 FROM file_authority_control WHERE singleton=1 AND mode='active'))
-    AND NOT EXISTS(SELECT alias_id FROM required_bindings WHERE alias_id IS NOT NULL GROUP BY alias_id HAVING count(DISTINCT file_id)>1),
-    1,json('Package source has unresolved or unavailable File authority'))`).bind(...bindings));
+    COALESCE(min(valid),1) AND(count(*)=0 OR EXISTS(SELECT 1 FROM file_authority_control WHERE singleton=1 AND mode='active')),
+    1,json('Package source has unresolved or unavailable File authority'))
+    FROM(SELECT min(usable) AND(alias_id IS NULL OR count(DISTINCT file_id)=1) valid FROM evaluated_bindings GROUP BY alias_id)`).bind(...bindings));
   // Archive paths are part of immutable file identity, so compute them in the
   // insert through one generated-ID projection rather than updating afterwards.
   statements.push(db.prepare(`${PACKAGE_SNAPSHOT_CLOSURE_SQL},
@@ -177,8 +192,10 @@ export function buildPackageSnapshotStatements(db: JobSqlDatabase, input: Packag
       source_file_id,source_location_id,source_profile_id,source_profile_revision,source_namespace,source_object_key,source_alias_id,
       hold_operation_id,state,updated_at)
     SELECT (SELECT job_id FROM capture),f.logical_id,'source',f.purpose,f.verified_byte_size,f.verified_sha256,
-      'files/'||f.logical_id,COALESCE((SELECT mime_type FROM selected_assets a WHERE 'asset:'||a.id=f.alias_id),
-        (SELECT mime_type FROM selected_managed m WHERE 'managed:'||m.id=f.alias_id),'application/octet-stream'),
+      'files/'||f.logical_id,COALESCE(
+        CASE WHEN substr(f.alias_id,1,6)='asset:' THEN (SELECT mime_type FROM assets a WHERE a.id=substr(f.alias_id,7))
+          WHEN substr(f.alias_id,1,8)='managed:' THEN (SELECT mime_type FROM managed_storage_objects m WHERE m.id=substr(f.alias_id,9)) END,
+        'application/octet-stream'),
       f.file_id,l.location_id,l.storage_profile_id,p.configuration_revision,p.namespace_identity,l.object_key,
       f.alias_id,lower(hex(randomblob(16))),'pending',(SELECT captured_at FROM capture)
     FROM representations f JOIN file_location_publications l ON l.location_id=f.active_location_id
@@ -187,11 +204,9 @@ export function buildPackageSnapshotStatements(db: JobSqlDatabase, input: Packag
     SELECT 'package_'||hold_operation_id,source_location_id,'export',hold_operation_id,'Frozen research package source',?
     FROM research_package_files WHERE job_id=? AND entry_kind='source'`).bind(input.createdAt, input.jobId));
   statements.push(db.prepare(`${PACKAGE_SNAPSHOT_CLOSURE_SQL},
-    ${packageUnionAllCtes("captured_records", ["job_id", "record_kind", "source_id", "record_json", "ordinal"],
-      [...RESEARCH_RECORD_KINDS.map((recordKind, index) => recordSelectSql(recordKind, index)),
-        recordSelectSql("fileAlias", RESEARCH_RECORD_KINDS.indexOf("fileAlias"), true), importedClaimSelectSql()])}
+    ${captureRecordCtes()}
     INSERT INTO research_package_records(job_id,record_kind,source_id,record_json,ordinal)
-    SELECT * FROM captured_records`).bind(...bindings));
+    SELECT (SELECT job_id FROM capture),c.* FROM captured_records c`).bind(...bindings));
   statements.push(db.prepare(`SELECT iif((SELECT count(*) FROM research_package_records WHERE job_id=?)<=?
     AND NOT EXISTS(SELECT 1 FROM research_package_records WHERE job_id=? AND length(CAST(record_json AS BLOB))>?)
     AND COALESCE((SELECT sum(length(CAST(record_json AS BLOB))) FROM research_package_records WHERE job_id=?),0)<=?
@@ -301,27 +316,33 @@ export async function previewPackageSnapshot(db: JobSqlDatabase, input: { actor:
     'reason',iif(s.deleted_at IS NULL,'owning_context','source_deleted'),
     'label',substr(COALESCE(${label},s.id),1,1000))`;
   const query = `${PACKAGE_SNAPSHOT_CLOSURE_SQL} SELECT
-    (SELECT count(*) FROM selected_representations) files,COALESCE((SELECT sum(verified_byte_size) FROM selected_representations),0) bytes,
-    (NOT EXISTS(SELECT 1 FROM required_bindings) OR EXISTS(SELECT 1 FROM file_authority_control WHERE singleton=1 AND mode='active')) authority,
-    (SELECT count(*) FROM required_bindings b WHERE b.file_id IS NULL OR b.resolution_state<>'resolved'
-      OR NOT EXISTS(SELECT 1 FROM selected_files f WHERE f.file_id=b.file_id AND(b.expected_purpose IS NULL OR b.expected_purpose=f.purpose))) unavailable,
+    count(*) FILTER(WHERE selected) files,COALESCE(sum(verified_byte_size) FILTER(WHERE selected),0) bytes,
+    (count(*)=0 OR EXISTS(SELECT 1 FROM file_authority_control WHERE singleton=1 AND mode='active')) authority,
+    COALESCE(sum(unavailable),0) unavailable,
     (SELECT count(*) FROM roots r WHERE(r.kind='sample' AND EXISTS(SELECT 1 FROM samples s WHERE s.id=r.id AND s.deleted_at IS NULL))
-      OR(r.kind='project' AND EXISTS(SELECT 1 FROM projects p WHERE p.id=r.id AND p.deleted_at IS NULL))) roots`;
-  // All reads share one primary batch. Per-kind counts avoid spending native
-  // expression depth on a large scalar projection. Context reads attach only
-  // their owning closure and return <=1,200 small rows, without jobs or holds.
+      OR(r.kind='project' AND EXISTS(SELECT 1 FROM projects p WHERE p.id=r.id AND p.deleted_at IS NULL))) roots FROM file_inventory i LEFT JOIN file_publications f ON f.file_id=i.file_id AND i.selected`;
+  // Count scoped rows with the very same selectors used for serialization.
+  // Keep the two-sided File derivation join separate to bound SQLite expansion.
+  // All counts and context labels still come from one read-only primary batch.
   const bindings = packageCaptureBindings(plan.roots, "preview", new Date().toISOString());
   const contexts = [
     ["sample", "selected_samples", "printf('%s: %s',s.code,s.title)"],
     ["run", "selected_runs", "printf('%s #%d',s.template_name_snapshot,s.sequence_no)"],
     ["runStep", "selected_run_steps", "printf('Step %d',s.position+1)"],
   ];
-  const countTables = [...Object.values(selected), "selected_managed", "imported_claims"];
-  const result = await primary.batch([primary.prepare(query).bind(...bindings), ...countTables.map(table =>
-    primary.prepare(`${PACKAGE_SNAPSHOT_CLOSURE_SQL} SELECT count(*) records FROM ${table}`).bind(...bindings)), ...contexts.map(([kind, table, label]) =>
+  const sources = Object.values(selected);
+  const scopedCounts = scopedRowsSql("scoped_counts", ["n"], sources.filter(isScopedSource).map(table => ({ table, fields: ["1"] })));
+  const otherTables = sources.filter(table => !isScopedSource(table) && table !== selected.fileDerivation);
+  const counts = ["scoped_counts", ...otherTables, "selected_managed", "imported_claims"].map(table => `(SELECT count(*) FROM ${table})`);
+  const countQueries = [
+    `${PACKAGE_SNAPSHOT_CLOSURE_SQL}, ${scopedCounts} SELECT ${counts.join("+")} records`,
+    `${PACKAGE_SNAPSHOT_CLOSURE_SQL} SELECT count(*) records FROM ${selected.fileDerivation}`,
+  ];
+  const result = await primary.batch([primary.prepare(query).bind(...bindings), ...countQueries.map(sql =>
+    primary.prepare(sql).bind(...bindings)), ...contexts.map(([kind, table, label]) =>
     primary.prepare(`${PACKAGE_SNAPSHOT_CONTEXT_CLOSURE_SQL} SELECT ${context(kind, label)} context_json FROM ${table} s
       WHERE(SELECT count(*) FROM ${table})<=${RESEARCH_PACKAGE_MAX_RECORDS} ORDER BY s.id`).bind(...bindings))]);
-  if (!Array.isArray(result) || result.length !== 1 + countTables.length + contexts.length) throw new Error("Package preview read results are unavailable");
+  if (!Array.isArray(result) || result.length !== 1 + countQueries.length + contexts.length) throw new Error("Package preview read results are unavailable");
   const rows = <T>(index: number): T[] => {
     const group: unknown = result[index];
     if (Array.isArray(group)) return group as T[];
@@ -330,7 +351,7 @@ export async function previewPackageSnapshot(db: JobSqlDatabase, input: { actor:
   };
   const source = rows<{ files: number; bytes: number; unavailable: number; authority: number; roots: number }>(0)[0];
   let records = 0;
-  for (let index = 0; index < countTables.length; index++) {
+  for (let index = 0; index < countQueries.length; index++) {
     const count = rows<{ records: number }>(index + 1)[0]?.records;
     if (!Number.isSafeInteger(count) || count < 0) throw new Error("Package preview counts are unavailable");
     records += count;
@@ -344,7 +365,7 @@ export async function previewPackageSnapshot(db: JobSqlDatabase, input: { actor:
     counts: { records: row.records, files: row.files, bytes: row.bytes }, archiveBytes: null, metadataBytes: 0,
     warnings: row.unavailable ? ["unresolved_file_authority"] : [], complete: !row.unavailable,
     capabilities: { dataPackage: { available: !reasons.length, reasons }, report: { available: bounded, reasons: bounded ? [] : ["package_budget_exceeded"] } },
-    dependencies: (row.records <= RESEARCH_PACKAGE_MAX_RECORDS ? contexts.flatMap((_, index) => rows<{ context_json: string }>(1 + countTables.length + index)) : []).map(row => {
+    dependencies: (row.records <= RESEARCH_PACKAGE_MAX_RECORDS ? contexts.flatMap((_, index) => rows<{ context_json: string }>(1 + countQueries.length + index)) : []).map(row => {
       const context = JSON.parse(row.context_json) as ResearchPackagePreview["dependencies"][number];
       // Labels are presentation only. Normalize broken UTF-16, remove controls,
       // and bound Unicode scalars before the checked client DTO sees them.

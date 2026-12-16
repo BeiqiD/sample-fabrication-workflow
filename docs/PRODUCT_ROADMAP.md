@@ -1,5 +1,43 @@
 # Product goal and roadmap
 
+**2026-12-15 development build checkpoint.** The File consumer capacity test
+reuses one SQLite statement per fixture for all 20,001 imports. The single
+snapshot query checks the combined inventory once to stay within SQLite 3.54's
+cursor limit. Tests cover the inclusive row and byte limits and empty payloads
+on overflow within the original 20-second deadline. The orphan ledger uses
+fixed R2 and managed storage predicates to avoid recompiling the retention
+query for each of the 100 candidates. Both stores keep their own recovery
+holds even when their object keys match.
+
+Six [Worker test suites](./SOURCE_CI_FIXTURE_COST_ACCEPTANCE.md#2026-12-15-delivery-checks)
+use the same helper to copy a verified empty database through migration `0018`.
+FabuBlox also retains the `0017` image for the historical import tests.
+The historical backup comparison takes its own verified `0018` copy from
+the pinned 22-migration chain. Each copy runs later migrations independently
+to preserve distinct installation identities. Test deadlines are unchanged.
+
+The [research package snapshot](./FP4_RESEARCH_PACKAGES.md#selective-snapshot-queries)
+uses role-specific traversal to stay within both SQLite 3.54 and native D1
+query limits. Preview now makes six reads in one primary batch. Capture
+retains its atomic File holds and the existing 1,200-record limit.
+
+The delivery branch updates Hono, React Router, Vite and Vitest within
+their current minor versions. Scoped Undici and WebSocket overrides keep
+the pinned Cloudflare toolchain together. Both the full and production-only
+npm audits reported zero findings on the revised lockfile on 2026-12-15.
+
+The deployment rehearsal checks binding agreement, signed D1 readiness,
+workbook import, sample evidence and ZIP readback on the release build.
+It compares the prepared Worker bytes and records build checksums that can
+be compared across checkouts. All five delivery workflows use pinned Node 24
+actions. Pushes to the delivery branch run the [20-case browser matrix](../scripts/qa/phase5f/README.md)
+alongside Verify and Project Map performance. Recovery browser and main
+readiness run the recovery, two-version handover and populated migration
+checks on changes to their watched paths. Track the actual serving
+version and authenticated acceptance through the development runbook.
+[Deployment checks](./DEPLOYMENT.md#3-connect-the-fork-to-cloudflare-workers-builds) ·
+[Development handoff](./V3_DEVELOPMENT_INTEGRATION_RUNBOOK.md)
+
 **2026-10-20 pre-merge storage onboarding implementation candidate:** Conditional first-S3 seed setup, versioned key derivation, legacy-keyring compatibility and the staged storage UI are implemented. Bootstrap R2 (and the future self-hosted LOCAL default) require no encryption seed. Local focused checks and a genuine Worker configuration-reload probe passed; current candidate browser/complete hosted qualification and real AWS/deployed acceptance remain separate gates. See the [setup and recovery guide](./STORAGE_ONBOARDING.md) and [finite release gate](#pre-merge-storage-administration-onboarding-p0-for-315).
 
 **2026-10-20 performance checkpoint:** The current change starts from integrated development `580cbf7` and addresses bounded task-list queries, failure-safe status polling, browser ZIP capacity/cancellation, Worker scheduler fairness and archive range reads. See [the implementation and qualification scope](./PERFORMANCE_READINESS_20261020.md). Migration25 is a reviewed Worker-only source extension; frozen Node catalogs and historical qualification retain their own scope. Its adopting candidate requires its own hosted checks.

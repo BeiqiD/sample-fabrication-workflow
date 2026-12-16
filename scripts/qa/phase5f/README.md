@@ -52,7 +52,14 @@ The predecessor `/tmp` helpers qualified source `af8f374` (20 browser cases and 
 
 Use a clean, reviewed committed checkout and its freshly completed local build (`npm run build`). The normal local configuration must already exist. The helpers require its sole dummy D1 binding, sole local R2 binding, `local-r2` namespace, and matching installation identity; they reject remote bindings. Building is a separate developer action and does not imply authorization to run provider migrations or deploy.
 
-Python 3, Node, repository-installed esbuild/Wrangler/Miniflare, an already installed Playwright module, and a Chromium executable are needed. No helper downloads missing dependencies. Set `PLAYWRIGHT_MODULE_PATH` only when Playwright is not resolvable from the repository, and set `CHROMIUM_PATH` to the available executable. No automatic browser CI job is added.
+Python 3, Node, repository-installed esbuild/Wrangler/Miniflare, an already installed Playwright module, and a Chromium executable are needed. No helper downloads missing dependencies. Set `PLAYWRIGHT_MODULE_PATH` only when Playwright is not resolvable from the repository, and set `CHROMIUM_PATH` to the available executable.
+
+Pushes to `codex/v3-continuous-delivery-20261215` run the [Phase 5F browser workflow](../../../.github/workflows/phase5f-large-project-native.yml)
+with `--scenario full20`. It builds the local Worker, creates a fresh fixture,
+checks the 20 cases in stage 7, and verifies shutdown and the physical database.
+The Settings checks select the Storage page's level-one heading because the
+expanded navigation also has a Storage group. This workflow uses local storage
+and does not publish a Worker.
 
 Choose **new, nonexistent** copy and fixture directories directly below the OS temporary directory. Existing private parent directories are supported. Each root must be owned by the current user and private (0700 on POSIX); descendant symlinks are rejected. The one attested read-only dependency reference is the copied `node_modules` symlink. The copy excludes Git metadata, credentials and existing Wrangler state. The helpers accept the OS temporary-directory alias and its canonical path, rather than assuming `/tmp` on every machine.
 

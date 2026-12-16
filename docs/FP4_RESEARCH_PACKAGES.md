@@ -21,6 +21,28 @@ of D1 migration versions. ZIP members are `manifest.json`, `records.json`,
 records use a closed catalog rather than SQL dumps. Required inputs contain no
 provider addresses, credentials, expiring URLs or destination account grants.
 
+## Selective snapshot queries
+
+The December 2026 development branch uses a recursive set of role and ID
+pairs. SQLite 3.54 expands each reference to a common table expression during
+preparation, even when execution will materialize it. Expanding the former
+tree of shared dependencies exceeded its cursor budget. The two starting
+queries and two recursive queries also fit [D1's five-term limit](./D1_SQL_COMPATIBILITY.md).
+
+A Sample selected as a root includes its history. A Sample reached through
+a Run supplies context only. An explicit Common Comment reference selects
+its targets. Discovering that Comment through one Step preserves the body and
+items while leaving other targets outside the snapshot. Previously visited
+role and ID pairs stop repeated paths, including predecessor cycles.
+
+Preview uses six read-only statements in a single primary batch. They
+measure the File inventory, count domain records and File derivations,
+and read Sample, Run and Step context. Capture rechecks eligibility and
+pins exact File and alias pairs in its own atomic batch. Serialization
+uses the pinned endpoints for derivations. A failed budget check rolls back
+the new job, records, source Files and holds together. The package format,
+schema and admission limits are unchanged.
+
 ## Limits and execution
 
 The V1 policy bounds an archive at 100 MiB, packaged File payloads at 96 MiB,
@@ -173,7 +195,7 @@ record, a paused publication owner, an invented R2 asset key and forged output
 exclusions. Historical V22 recovery remains qualified separately.
 
 Native source capture uses six statements for its snapshot and retention.
-Readonly preview computes exact per-kind counts and safe context summaries in
+Read-only preview computes exact record totals and safe context summaries in
 one fresh-primary D1 batch. Native qualification checks both ordinary and rejected
 sources, atomic rollback and the actual 1 MiB D1 cell boundary. SQL remains within
 D1 expression, compound-query and statement-size limits; no safety guard or
