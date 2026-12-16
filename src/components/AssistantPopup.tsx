@@ -64,7 +64,7 @@ export default function AssistantPopup({ open, dismiss }: PopupProps) {
   useEffect(() => () => { sending.current?.abort(); }, []);
   useEffect(() => {
     if (open) dialog.current?.focus({ preventScroll: true });
-  }, [open]);
+  }, [open, view]);
   useEffect(() => {
     if (open && view === "chat" && turns.length) latest.current?.scrollIntoView?.({ block: "start" });
   }, [turns, view, open]);
@@ -195,7 +195,7 @@ export default function AssistantPopup({ open, dismiss }: PopupProps) {
               {locked && <p>Start a new chat to change the service or model.</p>}
             </div>}
           </div>
-          {!turns.length && !settings && <div className="assistant-intro">
+          {!turns.length && !settings && !pending && <div className="assistant-intro">
             <h3>What would you like to work on?</h3>
             <p>Ask directly, read this page or select individual records. Check AI answers against your original observations.</p>
           </div>}
@@ -212,6 +212,7 @@ export default function AssistantPopup({ open, dismiss }: PopupProps) {
                 </button>}
             </div>
           </article>)}
+          {pending && <p className="assistant-pending" role="status">Waiting for a reply…</p>}
         </>}
     </div>
     {hasProvider && view === "chat" && <form className="assistant-compose" onSubmit={send}>
@@ -248,7 +249,7 @@ export default function AssistantPopup({ open, dismiss }: PopupProps) {
             : <button className="button primary" disabled={!canSend} aria-keyshortcuts="Control+Enter Meta+Enter">Send</button>}
         </div>
       </>}
-      <span role="status" className="visually-hidden">{pending ? "Waiting for a reply…" : turns.length ? "Reply received." : ""}</span>
+      <span role="status" className="visually-hidden">{!pending && turns.length ? "Reply received." : ""}</span>
     </form>}
   </section>;
 }

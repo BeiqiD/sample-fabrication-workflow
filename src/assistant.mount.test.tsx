@@ -67,7 +67,7 @@ describe("Assistant text capture", () => {
       + '<div class="visually-hidden">hidden</div><p>已记录</p>';
     document.body.appendChild(main);
     expect(capturePageText(main, "/samples/study")).toEqual({ text: "Visible\nLink\nTitle\n已记录", clipped: false });
-    for (const path of ["/settings", "/settings/data", "/samples/new", "/login", "/processing-admin"]) {
+    for (const path of ["/settings", "/settings/data", "/samples/new", "/samples/new/", "/login", "/processing-admin"]) {
       expect(capturePageText(main, path)).toBeNull();
     }
     main.textContent = "字".repeat(12_001);

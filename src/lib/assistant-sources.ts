@@ -52,18 +52,18 @@ export function sampleExcerpts(sample: SampleDetail): Excerpt[] {
 }
 
 export function readablePage(pathname: string) {
-  return /^\/(?:processing|samples|projects|templates|references|search)(?:\/|$)/.test(pathname) && pathname !== "/samples/new";
+  return /^\/(?:processing|samples|projects|templates|references|search)(?:\/|$)/.test(pathname)
+    && !/^\/samples\/new\/*$/i.test(pathname);
 }
 
 // Read only rendered text nodes on an eligible work surface. No outerHTML,
-// URLs, field values, hidden controls or arbitrary DOM selector from a model.
+// link targets, field values, hidden controls or selectors from a model.
 const exclude = [
   "input", "textarea", "select", "button", "form", "script", "style", "noscript", "svg", "template",
   "[contenteditable]", "[hidden]", "[inert]", '[aria-hidden="true"]', '[role="dialog"]', '[role="textbox"]',
   ".visually-hidden", ".cm-editor", ".project-rich-editor", ".project-rich-editor-preview", "[data-assistant-private]",
   ".sample-note-author", ".comment-card-copy > small", ".event-meta > span", ".deleted-event",
-  ".comment-attachment-list", ".sample-note-attachments", ".sample-note-content:has(.comment-upload-state)",
-  ".comment-card-copy:has(.comment-upload-state)",
+  ".comment-attachment-list", ".sample-note-attachments",
 ].join(",");
 export function capturePageText(main: HTMLElement, path: string) {
   if (!readablePage(path)) return null;
@@ -74,6 +74,9 @@ export function capturePageText(main: HTMLElement, path: string) {
     acceptNode(node) {
       if (node instanceof Element) {
         if (node.matches(exclude)) return NodeFilter.FILTER_REJECT;
+        if (node.matches(".sample-note-content, .comment-card-copy") && node.querySelector(".comment-upload-state")) {
+          return NodeFilter.FILTER_REJECT;
+        }
         if (node.parentElement?.matches("details:not([open])") && !node.matches("summary")) return NodeFilter.FILTER_REJECT;
         const style = window.getComputedStyle(node);
         if (style.display === "none" || (style.visibility !== "visible" && style.visibility !== "") || style.opacity === "0") {

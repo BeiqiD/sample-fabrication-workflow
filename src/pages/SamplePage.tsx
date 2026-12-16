@@ -335,7 +335,7 @@ export function SamplePage() {
             onSubmitted={refreshNotes}
           />
           <CommentSubmissionRecovery key={sample.id} localSourceKey={`sample:${sample.id}`} submissions={(sample.comments ?? []).filter((comment) => comment.status !== "ready" && comment.status !== "cancelled")} onSubmitted={refreshNotes} />
-          <small>Saved directly to this sample.</small>
+          <small>Choose Add note to save it to this sample.</small>
         </div>
         {notes.length ? <div ref={notesListRef} className={`sample-notes-list ${showAllNotes ? "is-expanded" : "is-collapsed"}`} id="sample-notes-list">{notes.map((note, index) => <Fragment key={note.id}>
           {!showAllNotes && index === SAMPLE_NOTES_PREVIEW_COUNT && <button
