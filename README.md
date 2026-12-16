@@ -62,6 +62,21 @@ These rules favor a durable and honest record of each physical sample. Groups wi
 - Create and open Projects, organize occurrences on a desktop Map with explicit Save and bounded autosave, switch desktop into deterministic Reading, and use Reading as the mobile default while editing only existing Project-owned Markdown and attachment metadata.
 - Use one reusable, Project-oriented search and selection surface to find stable targets. Project now embeds discovery and authoritative repeated-reference insertion; the current `/search` page remains a thin reference browser and integration harness.
 
+## Start with a sample
+
+1. Open **Samples** or **Processing** and choose **New sample**. Check the
+   code before saving. You can change the name later, but the code is permanent.
+2. Choose **Stored** for a sample in storage or **Active** for one ready to
+   appear in the active processing list. In **Processing**, choose **All**
+   to find a stored sample by code.
+3. Open the sample and select **Start first process**. If the library is empty,
+   choose **Import workbook**. After import, the app returns to your sample.
+   Choose a process family and version, compare the structures and confirm
+   before starting the run.
+
+Use the return link above the sample to go back to your filtered results.
+If a status hides a search match, **Show all matches** keeps your search.
+
 ## Architecture
 
 The application deploys as one Cloudflare Worker project.
