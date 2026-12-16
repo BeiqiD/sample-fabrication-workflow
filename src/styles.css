@@ -105,6 +105,12 @@ html.project-map-viewport .app-shell > main {
 .brand-title { white-space: nowrap; }
 .navigation-icon { display: block; flex: 0 0 20px; width: 20px; height: 20px; }
 .topbar-actions { display: flex; align-items: center; gap: 10px; }
+.assistant-anchor { display: inline-flex; }
+.assistant-anchor:empty { display: none; }
+.assistant-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--ink); font-weight: 600; }
+.assistant-toggle:hover, .assistant-toggle[aria-expanded="true"], .assistant-toggle[data-minimized] { color: var(--accent); background: var(--accent-soft); }
+.assistant-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.assistant-loading { position: fixed; right: 14px; bottom: 14px; padding: 12px; background: var(--paper); color: var(--ink); z-index: 35; }
 .topbar nav { display: flex; gap: 6px; }
 .topbar nav a { min-height: 40px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; color: var(--muted); padding: 8px 12px; border-radius: 8px; font-size: 14px; }
 .topbar nav a:hover { color: var(--accent); background: var(--accent-soft); }
@@ -1120,6 +1126,8 @@ th { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spa
 
 @media (max-width: 1200px) {
   .brand-title { display: none; }
+  .assistant-toggle { width: 36px; padding: 0; }
+  .assistant-toggle svg { display: none; }
   .topbar nav a { width: 40px; padding: 8px 10px; }
   .nav-link-label { display: none; }
   .sample-page { width: min(1740px, max(90vw, 692px)); }

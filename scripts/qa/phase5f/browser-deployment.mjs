@@ -113,6 +113,36 @@ async function recordSample(page, origin) {
   return id;
 }
 
+async function checkAssistantPreview(page, report) {
+  const requests = () => report.edge.requests.filter(request => request.path === "/api/assistant");
+  const launch = page.getByRole("button", { name: "AI assistant", exact: true });
+  const dialog = page.getByRole("dialog", { name: "AI assistant" });
+  assert.equal(await dialog.count(), 0);
+  assert.deepEqual(requests(), []);
+  const note = page.getByRole("textbox", { name: "Add a note or observation" });
+  await note.fill("Unsaved private draft");
+  await launch.click();
+  const key = dialog.getByLabel("Temporary API key");
+  await key.fill("fixture-only-never-sent");
+  await dialog.getByRole("button", { name: "Read this page" }).click();
+  const text = await dialog.getByRole("textbox", { name: /Page text/ }).inputValue();
+  assert(text.includes("Sample received for verification."));
+  assert(!text.includes("Unsaved private draft") && !text.includes("fixture-only-never-sent"));
+  assert(!text.includes("https://example.invalid/research/reference"));
+  await dialog.getByRole("button", { name: "Use reviewed text" }).click();
+  await dialog.getByRole("button", { name: "Summarize" }).click();
+  assert(await dialog.getByRole("button", { name: "Send", exact: true }).isEnabled());
+  await dialog.getByRole("button", { name: "Close and clear assistant" }).click();
+  assert.equal(await note.inputValue(), "Unsaved private draft");
+  await launch.click();
+  await key.waitFor();
+  assert.equal(await key.inputValue(), "");
+  assert.equal(await dialog.getByLabel("Message the assistant").inputValue(), "");
+  await dialog.getByRole("button", { name: "Close and clear assistant" }).click();
+  await note.fill("");
+  assert.deepEqual(requests().map(r => [r.method, r.status]), [["GET", 200], ["GET", 200]]);
+}
+
 async function checkDirectoryReturn(page, origin, sampleId) {
   const code = "DEPLOY-001";
   const row = page.getByRole("link", { name: /DEPLOY-001/ });
@@ -192,6 +222,7 @@ async function rehearseDeployment() {
   });
   const imported = await importWorkbook(page, origin);
   const sampleId = await recordSample(page, origin);
+  await checkAssistantPreview(page, report);
   await checkDirectoryReturn(page, origin, sampleId);
   const archive = await checkDownload(page, origin, imported, sampleId);
   await page.close();
@@ -203,4 +234,4 @@ async function rehearseDeployment() {
   return { workerSha256, chromium: browser.version(), migrations: report.migrations.length, archive };
 }
 
-console.log("Signed local browser verified workbook import, sample comments, image, link, directory return and ZIP.", await rehearseDeployment());
+console.log("Signed local browser verified workbook import, sample comments, image, link, assistant preview, directory return and ZIP.", await rehearseDeployment());

@@ -1,5 +1,13 @@
 # Product goal and roadmap
 
+**2026-12-16 optional AI assistant.** The [Worker assistant](./ASSISTANT_20261216.md)
+supports direct questions and summaries of user-reviewed page text or selected
+project and sample excerpts. A user can place a reply into an empty individual
+note or a new project draft. The existing editor owns saving. A live provider
+trial with synthetic text is the next check. Any future conversational actions
+that change records need separate permissions, stale-data checks, confirmation
+and verification of the saved result.
+
 **2026-12-16 daily processing.** The active run names the first unfinished
 step and its sample. View step and Write note go directly to that cell without
 altering the checked columns. The [browser check](./PROCESSING_SHORTCUTS_20261216.md)
@@ -959,9 +967,9 @@ All future phases preserve these rules:
 13. **Storage does not grant access.** Domain authorization governs every file
     read, export and mutation. Storage/secret/migration/restore administration
     requires an explicit administrator boundary before write endpoints ship.
-14. **LLM capability is read-only and explicit.** A later insight feature may
-    summarize or connect user-selected Project content, but it does not mutate
-    source records or silently add Project items.
+14. **LLM capability is read-only and explicit.** The assistant can summarize
+    reviewed text. It has no tools for changing records. Applying a draft and
+    saving it are separate user actions.
 
 ## Current position
 
@@ -1617,15 +1625,15 @@ roadmap consider:
 - optional manual or edge-informed Reading ordering after real use;
 - revision pinning to real source history;
 - semantic or hybrid search;
-- read-only LLM insight over explicit user-selected Project scope;
+- further evaluation of read-only LLM insight on approved Project excerpts;
 - suggested connections that require user confirmation;
 - advanced consistency dashboards;
 - real-time multi-user collaboration;
 - advanced automatic layout and edge routing.
 
-LLM insight is not an experimental-record editor, not an autonomous agent, and
-not a hidden data-analysis subsystem. Any saved output becomes ordinary
-Project-owned Markdown or attachment content only through explicit user action.
+The assistant receives text selected by the user. Saved output becomes ordinary
+Project-owned Markdown or an individual sample or process note through an
+explicit action in the relevant editor.
 
 ## Release milestones
 

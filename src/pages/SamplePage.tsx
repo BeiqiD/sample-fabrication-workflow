@@ -328,13 +328,14 @@ export function SamplePage() {
           <p className="card-label">Add a note or observation</p>
           <CommentComposer
             label="Add a note or observation"
+            assistantDraft={{ label: sample.code + " · sample note" }}
             sourceKey={`sample:${sample.id}`}
             submitLabel="Add note"
             context={{ kind: "sample", sampleId: sample.id, expectedUpdatedAt: sample.updatedAt }}
             onSubmitted={refreshNotes}
           />
           <CommentSubmissionRecovery key={sample.id} localSourceKey={`sample:${sample.id}`} submissions={(sample.comments ?? []).filter((comment) => comment.status !== "ready" && comment.status !== "cancelled")} onSubmitted={refreshNotes} />
-          <small>Saved directly to this sample.</small>
+          <small>Choose Add note to save it to this sample.</small>
         </div>
         {notes.length ? <div ref={notesListRef} className={`sample-notes-list ${showAllNotes ? "is-expanded" : "is-collapsed"}`} id="sample-notes-list">{notes.map((note, index) => <Fragment key={note.id}>
           {!showAllNotes && index === SAMPLE_NOTES_PREVIEW_COUNT && <button

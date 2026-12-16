@@ -1257,6 +1257,9 @@ export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentC
     return <StepCell
       column={column}
       step={step}
+      assistantDraft={cursor?.step === step && columns[cursor.index] === column && !pendingAction && !drawer && !metrologyDrawer
+        ? { label: cursor.code + " · " + step.title, reveal: () => void jumpToCurrent("note") }
+        : undefined}
       pendingAction={pendingAction}
       onDone={() => void markDone(column, step)}
       onVerifyMatched={() => void verifyState(column, step, "matched")}
@@ -1532,8 +1535,9 @@ export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentC
   </>;
 }
 
-function StepCell({ column, step, pendingAction, onDone, onVerifyMatched, onVerifyMismatch, commentContext, onCommentSubmitted, onAttachmentChanged, onDeleteComment, onDeleteCommentAsset, onDeleteExecutionAsset, onEdit, onAddFabrication, onAddMetrology, allowAdd, readOnly }: {
+function StepCell({ column, step, assistantDraft, pendingAction, onDone, onVerifyMatched, onVerifyMismatch, commentContext, onCommentSubmitted, onAttachmentChanged, onDeleteComment, onDeleteCommentAsset, onDeleteExecutionAsset, onEdit, onAddFabrication, onAddMetrology, allowAdd, readOnly }: {
   column: RunGridColumn; step: RunStep; pendingAction: string | null;
+  assistantDraft?: { label: string; reveal: () => void };
   onDone: () => void; onVerifyMatched: () => void; onVerifyMismatch: (note: string) => Promise<void>;
   commentContext: Extract<CreateCommentSubmissionInput["context"], { kind: "run_steps" }>;
   onCommentSubmitted: () => Promise<void>;
@@ -1567,7 +1571,7 @@ function StepCell({ column, step, pendingAction, onDone, onVerifyMatched, onVeri
     {!readOnly && showStateActions && <div className="state-action-panel"><button type="button" disabled={actionsLocked} onClick={() => { setShowStateActions(false); onVerifyMatched(); }}>State verified</button><button type="button" disabled={actionsLocked} onClick={() => { setShowStateActions(false); setShowMismatchDialog(true); }}>State mismatch</button></div>}
     {(step.origin === "ad_hoc" || metrology) && <strong className="ad-hoc-title">{step.title}</strong>}
     <div className="cell-content-split"><div><ActualDifferences step={step} /></div><DiagramGallery keys={step.executionImageKeys} images={step.executionImages} label={`Execution image for ${step.title}`} onDelete={onDeleteExecutionAsset} onDeleteNative={assetId => onDeleteExecutionAsset({ assetId })} /></div>
-    {!readOnly && <CommentComposer label="Individual comment" context={commentContext} adaptiveToolbarLayout onSubmitted={onCommentSubmitted} />}
+    {!readOnly && <CommentComposer label="Individual comment" context={commentContext} assistantDraft={assistantDraft} adaptiveToolbarLayout onSubmitted={onCommentSubmitted} />}
     <CommentSubmissionRecovery localSourceKey={!readOnly ? commentComposerSource(commentContext) : undefined} submissions={recoverableComments} onSubmitted={onCommentSubmitted} />
     <CommentList comments={readyComments} onDelete={onDeleteComment} onDeleteAsset={onDeleteCommentAsset} onChanged={readOnly ? undefined : onAttachmentChanged} />
     {showMismatchDialog && <StateMismatchDialog

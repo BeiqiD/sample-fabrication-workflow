@@ -18,6 +18,12 @@ export interface Env {
   ALLOWED_EMAILS?: string;
   FILE_EVIDENCE_OPERATOR_EMAILS?: string;
   SYSTEM_ADMIN_EMAILS?: string;
+  /** Optional server-only AI connection. A key alone grants nobody access. */
+  ASSISTANT_API_KEY?: string;
+  ASSISTANT_CHAT_URL?: string;
+  ASSISTANT_MODEL?: string;
+  ASSISTANT_ALLOWED_EMAILS?: string;
+  ASSISTANT_PERSONAL_KEYS?: string;
   STORAGE_CREDENTIAL_KEYRING?: string;
   /** Protected runtime Secret for application-owned, purpose-separated keys. */
   INSTALLATION_SECRET_SEED?: string;
