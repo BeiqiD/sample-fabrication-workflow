@@ -142,13 +142,13 @@ export default function AssistantPopup({ open, dismiss }: PopupProps) {
       event.stopPropagation();
       if (event.key === "Escape" && !event.nativeEvent.isComposing) dismiss(false);
     }}>
-    <header className="assistant-header">
+    <div className="assistant-header">
       <h2 id="assistant-title">AI assistant</h2>
       <button type="button" className="text-button" disabled={pending} onClick={newChat}
         title="Clear the conversation and attached text. Keep the connection.">New chat</button>
       <button type="button" className="assistant-icon" aria-label="Minimize assistant" title="Minimize" onClick={() => dismiss(false)}>−</button>
       <button type="button" className="assistant-icon" aria-label="Close and clear assistant" title="Close and clear chat and key" onClick={() => dismiss(true)}>×</button>
-    </header>
+    </div>
     <div className="assistant-scroll" key={view}>
       {setupError ? <div role="alert">{setupError} <button className="text-button" type="button" onClick={() => setAttempt(v => v + 1)}>Retry</button></div>
         : !options ? <p role="status">Checking connection options…</p>
@@ -194,7 +194,7 @@ export default function AssistantPopup({ open, dismiss }: PopupProps) {
               {locked && <p>Start a new chat to change the service or model.</p>}
             </div>}
           </div>
-          {!turns.length && <div className="assistant-intro">
+          {!turns.length && !settings && <div className="assistant-intro">
             <h3>What would you like to work on?</h3>
             <p>Ask directly, read this page or select individual records. Check AI answers against your original observations.</p>
           </div>}
@@ -227,6 +227,10 @@ export default function AssistantPopup({ open, dismiss }: PopupProps) {
         }}>Summarize</button>}
       </div>
       {!sizeOK && <p role="alert">Review the selected text before sending.</p>}
+      {!ready && !settings && <button type="button" className="text-button" onClick={() => {
+        setSettings(true);
+        dialog.current?.querySelector(".assistant-provider")?.scrollIntoView?.({ block: "start" });
+      }}>Set up your model and API key</button>}
       {error && <p role="alert">{error}</p>}
       {full ? <p role="status">This conversation has reached its limit. Start a new chat to continue.</p> : <>
         <textarea ref={composer} rows={3} aria-label="Message the assistant" value={question} readOnly={pending}
