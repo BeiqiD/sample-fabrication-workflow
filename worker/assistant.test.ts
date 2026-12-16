@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ASSISTANT_LIMITS } from "../shared/assistant";
+import { ASSISTANT_LIMITS } from "../shared/contracts/assistant";
 import { assistantRoutes } from "./assistant";
 import type { Env } from "./types";
 

@@ -1,4 +1,4 @@
-import { isAssistantInput, isAssistantOptions, isAssistantReply, type AssistantInput } from "../../shared/assistant";
+import { isAssistantInput, isAssistantOptions, isAssistantReply, type AssistantInput } from "../../shared/contracts/assistant";
 import type { ApplicationOwner } from "./authentication-client";
 
 const messages = {

@@ -3,7 +3,7 @@ import { useLocation } from "react-router-dom";
 import {
   ASSISTANT_LIMITS, PERSONAL_PROVIDERS, assistantKey, assistantModel, historyFull,
   type AssistantInput, type AssistantOptions, type AssistantReply, type PersonalProvider,
-} from "../../shared/assistant";
+} from "../../shared/contracts/assistant";
 import { askAssistant, assistantOptions } from "../lib/assistant-client";
 import { AssistantDraft } from "../lib/assistant-draft";
 import { captureApplicationOwner } from "../lib/authentication-client";

@@ -1,4 +1,5 @@
 import type { ProjectSnapshot } from "../../shared/project-api";
+import { ASSISTANT_LIMITS } from "../../shared/contracts/assistant";
 import type { SampleDetail } from "../../shared/types";
 import { projectReadingNodes } from "./project-map-model";
 import { collectSampleNotes } from "./sampleNotes";
@@ -9,6 +10,31 @@ export interface Excerpt {
   text: string;
 }
 
+// A project note can contain 200,000 characters. Keep the entire source
+// available for selection, including its end, without increasing the send cap.
+function recordParts(key: string, label: string, content: string): Excerpt[] {
+  const text = label + "\n" + content;
+  if (text.length <= ASSISTANT_LIMITS.context) return [{ key, label, text }];
+  const title = label.length <= 512 ? label : "Long record";
+  const source = label.length <= 512 ? content : text;
+  const size = Math.floor(ASSISTANT_LIMITS.context / 2) - title.length - 32;
+  const parts: string[] = [];
+  for (let start = 0; start < source.length;) {
+    let end = Math.min(source.length, start + size);
+    if (end < source.length) {
+      const line = source.lastIndexOf("\n", end - 1);
+      if (line > start + size / 2) end = line + 1;
+      else if (/[\uD800-\uDBFF]/.test(source[end - 1])) end--;
+    }
+    parts.push(source.slice(start, end));
+    start = end;
+  }
+  return parts.map((part, index) => {
+    const heading = title + " · part " + (index + 1) + " of " + parts.length;
+    return { key: key + ":" + index, label: heading, text: heading + "\n" + part };
+  });
+}
+
 export function projectExcerpts(snapshot: ProjectSnapshot): Excerpt[] {
   if (snapshot.project.deletedAt) return [];
   return projectReadingNodes(snapshot).flatMap(node => {
@@ -17,7 +43,7 @@ export function projectExcerpts(snapshot: ProjectSnapshot): Excerpt[] {
     if (!content) return [];
     const type = node.kind === "markdown" ? "Note" : node.kind === "attachment" ? "Caption" : "Reference excerpt";
     const label = snapshot.project.title + " · " + type + " " + node.createdSequence;
-    return [{ key: JSON.stringify(["project", snapshot.project.id, node.itemId]), label, text: label + "\n" + content }];
+    return recordParts(JSON.stringify(["project", snapshot.project.id, node.itemId]), label, content);
   });
 }
 
@@ -25,7 +51,7 @@ export function sampleExcerpts(sample: SampleDetail): Excerpt[] {
   const entries: Excerpt[] = [];
   function add(id: string, title: string, content: string) {
     const label = sample.code + " · " + title;
-    entries.push({ key: JSON.stringify(["sample", sample.id, id]), label, text: label + "\n" + content });
+    entries.push(...recordParts(JSON.stringify(["sample", sample.id, id]), label, content));
   }
   if (sample.description?.trim()) add("description", "Description", sample.description.trim());
   // The notes timeline also contains placeholders for files and empty entries.
@@ -95,5 +121,5 @@ export function capturePageText(main: HTMLElement, path: string) {
     if (length > limit) break;
   }
   if (!lines.length) return null;
-  return { text: lines.join("\n").slice(0, limit), clipped: length > limit };
+  return { text: lines.join("\n").slice(0, limit).replace(/[\uD800-\uDBFF]$/, ""), clipped: length > limit };
 }

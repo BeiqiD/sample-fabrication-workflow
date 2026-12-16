@@ -5,7 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { AssistantHost } from "./components/AssistantHost";
 import { DraftDestination } from "./lib/assistant-draft";
 import { capturePageText } from "./lib/assistant-sources";
-import type { AssistantInput } from "../shared/assistant";
+import type { AssistantInput } from "../shared/contracts/assistant";
 
 const shared = { personal: true, managed: { host: "research.example.org", model: "shared-model" } };
 const personal = { personal: true, managed: null };
@@ -72,6 +72,8 @@ describe("Assistant text capture", () => {
     }
     main.textContent = "字".repeat(12_001);
     expect(capturePageText(main, "/processing")).toEqual({ text: "字".repeat(12_000), clipped: true });
+    main.textContent = "字".repeat(11_999) + "🔬";
+    expect(capturePageText(main, "/processing")).toEqual({ text: "字".repeat(11_999), clipped: true });
     main.textContent = "";
     expect(capturePageText(main, "/processing")).toBeNull();
   });
@@ -280,6 +282,11 @@ describe("Optional assistant popup", () => {
     fireEvent.click(await screen.findByText("A-1 · Film"));
     fireEvent.click(await screen.findByLabelText(/A-1 · Sample note/));
     expect(screen.getAllByRole("checkbox")).toHaveLength(3);
+    click("Select all");
+    expect(button("Attach selected (3)")).toBeTruthy();
+    click("Clear selection");
+    expect((button("Attach selected (0)") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText(/A-1 · Sample note/));
     click("Attach selected (1)");
     click("Use reviewed text");
     click("Summarize");
@@ -288,5 +295,37 @@ describe("Optional assistant popup", () => {
     click("Send");
     await screen.findByText("Notes [1] [2]");
     expect(inputFor(6).records).toEqual(["Study · Caption 1\nBlue area", "A-1 · Sample note · 2026-12-16\nAdded directly to this sample\n光学观察"]);
+  });
+
+  it("can review the end of a long project note without silently sending the beginning", async () => {
+    const markdownSource = "Private start\n" + "🔬".repeat(13_000) + "\nLast observation";
+    requests.mockResolvedValueOnce(json(shared)).mockResolvedValueOnce(json({
+      project: { id: "p1", title: "Study" },
+      items: [{ id: "i", createdSequence: 1, itemType: "content", projectContentId: "content" }],
+      placements: [{ id: "place", projectItemId: "i" }],
+      contents: [{ id: "content", contentType: "markdown", markdownSource }], attachments: [], references: [],
+    })).mockResolvedValueOnce(json({ answer: "End of note", limited: false }));
+    renderHost("/projects/p1");
+    await open();
+    click("Select records");
+    const parts = await screen.findAllByRole("checkbox");
+    expect(parts).toHaveLength(3);
+    expect(screen.queryByText("Select all")).toBeNull();
+    const preview = Array.from(document.querySelectorAll(".assistant-pick-list details p"), node => node.textContent!.split("\n").slice(1).join("\n"));
+    expect(preview.join("")).toBe(markdownSource);
+    expect(preview.every(text => !/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/.test(text))).toBe(true);
+    for (const part of parts) fireEvent.click(part);
+    expect((button("Attach selected (3)") as HTMLButtonElement).disabled).toBe(true);
+    click("Clear selection");
+    fireEvent.click(parts[2]);
+    click("Attach selected (1)");
+    expect(field(/part 3 of 3/).value).toContain("Last observation");
+    click("Use reviewed text");
+    change(message, "What is in this excerpt?");
+    click("Send");
+    await screen.findByText("End of note");
+    expect(inputFor(2).records).toHaveLength(1);
+    expect(inputFor(2).records[0]).not.toContain("Private start");
+    expect(inputFor(2).records[0]).toContain("Last observation");
   });
 });

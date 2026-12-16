@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import {
   ASSISTANT_LIMITS, PERSONAL_PROVIDERS, assistantKey, assistantModel, isAssistantInput, isAssistantOptions,
   type AssistantInput, type AssistantOptions, type AssistantReply,
-} from "../shared/assistant";
+} from "../shared/contracts/assistant";
 import type { Env } from "./types";
 
 export const assistantRoutes = new Hono<{ Bindings: Env; Variables: { userEmail: string } }>();

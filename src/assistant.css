@@ -89,7 +89,10 @@
 .assistant-check { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; font-weight: 600; }
 .assistant-pick-list details { margin: 5px 0 0 26px; }
 .assistant-pick-list summary { cursor: pointer; font-size: 13px; color: var(--accent); }
-.assistant-pick-list .assistant-text { margin-top: 4px; }
+.assistant-pick-list .assistant-text { margin-top: 4px; max-height: 32dvh; overflow: auto; }
+.assistant-pick-actions { position: sticky; bottom: -14px; padding: 8px 0; background: var(--paper); border-top: 1px solid var(--line); }
+.assistant-pick-actions p { font-size: 13px; margin-bottom: 6px; }
+.assistant-pick-actions .button { min-height: 38px; padding: 8px 10px; }
 .assistant-review textarea { min-height: 96px; }
 .assistant-popup :is(.assistant-review, .assistant-config) .text-button { justify-self: start; }
 
@@ -105,6 +108,7 @@
   .assistant-popup .text-button, .assistant-popup .compact-button, .assistant-icon { min-height: 36px; }
   .assistant-header { padding: 6px 8px 6px 12px; gap: 5px; }
   .assistant-scroll { padding: 12px; }
+  .assistant-pick-actions { bottom: -12px; }
   .assistant-compose { padding: 8px 12px; gap: 7px; }
 }
 @media (max-height: 480px) {

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useLocation } from "react-router-dom";
-import { ASSISTANT_LIMITS } from "../../shared/assistant";
+import { ASSISTANT_LIMITS } from "../../shared/contracts/assistant";
 import { api } from "../lib/api";
 import { projectApi } from "../lib/project-client";
 import { projectExcerpts, sampleExcerpts, type Excerpt } from "../lib/assistant-sources";
@@ -66,10 +66,14 @@ export function AssistantRecords({ attached, onAdd, onBack }: {
     e.preventDefault();
     setRequest({ query: query.trim(), page: 1 });
   }
-  const chosen = entries.filter(entry => selected.includes(entry.key));
+  const attachedKeys = new Set(attached.map(entry => entry.key));
+  const available = entries.filter(entry => !attachedKeys.has(entry.key));
+  const chosen = available.filter(entry => selected.includes(entry.key));
   const count = attached.length + chosen.length;
   const used = [...attached, ...chosen].reduce((n, entry) => n + entry.text.length, 0);
   const full = count > ASSISTANT_LIMITS.records || used > ASSISTANT_LIMITS.context;
+  const allFit = attached.length + available.length <= ASSISTANT_LIMITS.records
+    && [...attached, ...available].reduce((n, entry) => n + entry.text.length, 0) <= ASSISTANT_LIMITS.context;
   return <section className="assistant-records" aria-label="Select records">
     <div className="assistant-row">
       <button type="button" className="text-button" onClick={onBack}>← Back to chat</button>
@@ -93,7 +97,7 @@ export function AssistantRecords({ attached, onAdd, onBack }: {
       <p>{entries.length ? "Choose the text to include. File contents stay out of the chat." : "No saved text available for this record."}</p>
       <div className="assistant-pick-list">
         {entries.map(entry => {
-          const included = attached.some(item => item.key === entry.key);
+          const included = attachedKeys.has(entry.key);
           return <div key={entry.key}>
             <label className="assistant-check"><input type="checkbox" checked={included || selected.includes(entry.key)} disabled={included}
               onChange={() => setSelected(previous => previous.includes(entry.key)
@@ -103,8 +107,17 @@ export function AssistantRecords({ attached, onAdd, onBack }: {
           </div>;
         })}
       </div>
-      {full && <p role="alert">Select fewer records. A chat accepts up to {ASSISTANT_LIMITS.records} excerpts and {ASSISTANT_LIMITS.context.toLocaleString()} characters.</p>}
-      <button type="button" className="button primary" disabled={!chosen.length || full} onClick={() => onAdd(chosen)}>Attach selected ({chosen.length})</button>
+      {entries.length > 0 && <div className="assistant-pick-actions">
+        <p role={full ? "alert" : "status"}>{full && "Select fewer excerpts. "}
+          {count} / {ASSISTANT_LIMITS.records} excerpts · {used.toLocaleString()} / {ASSISTANT_LIMITS.context.toLocaleString()} characters
+        </p>
+        <div className="assistant-row">
+          <button type="button" className="button primary" disabled={!chosen.length || full} onClick={() => onAdd(chosen)}>Attach selected ({chosen.length})</button>
+          {allFit && available.length > 1 && chosen.length < available.length
+            ? <button type="button" className="text-button" onClick={() => setSelected(available.map(entry => entry.key))}>Select all</button>
+            : chosen.length > 0 && <button type="button" className="text-button" onClick={() => setSelected([])}>Clear selection</button>}
+        </div>
+      </div>}
     </> : <>
       {!list.length && <p>No matching records.</p>}
       {list.map(item => <button type="button" className="assistant-source-link" key={item.id} onClick={() => setSource(item)}>{item.title}</button>)}
