@@ -5,6 +5,7 @@ import { ConfirmDeleteDialog } from "../components/ConfirmDeleteDialog";
 import { ReadStatus } from "../components/ReadStatus";
 import { SampleTimeline } from "../components/SampleTimeline";
 import { StatusPill } from "../components/StatusPill";
+import { useSampleDirectoryReturn } from "../lib/sample-directory-navigation";
 import { ActionIcon } from "../components/ActionIcon";
 import { api } from "../lib/api";
 import { filterSampleHistory, sampleEventCategory, type SampleHistoryFilter } from "../lib/sampleHistory";
@@ -18,6 +19,7 @@ const historyFilters: Array<{ value: SampleHistoryFilter; label: string }> = [
 
 export function SampleTimelinePage() {
   const { sampleId = "" } = useParams();
+  const directory = useSampleDirectoryReturn("/samples", sampleId);
   const [loadedSample, setSample] = useState<SampleDetail | null>(null);
   const sample = loadedSample?.id === sampleId ? loadedSample : null;
   const [filter, setFilter] = useState<SampleHistoryFilter>("all");
@@ -85,21 +87,21 @@ export function SampleTimelinePage() {
   }
 
   if (!sample) return <div className="page sample-timeline-page">
-    <Link className="back-link" to={`/samples/${sampleId}`}>← Sample</Link>
+    <Link className="back-link" state={directory.origin} to={`/samples/${sampleId}`}>← Sample</Link>
     <div className="page-heading"><div><h1>Timeline</h1><p className="page-context">Sample history</p></div></div>
     <ReadStatus loading={loading} error={error} loadingMessage="Loading timeline…" errorTitle="Could not load timeline" onRetry={() => void load()} />
   </div>;
   const visibleEvents = filterSampleHistory(sample.events, filter);
 
   return <div className="page sample-timeline-page">
-    <Link className="back-link" to={`/samples/${sample.id}`}>← {sample.code}</Link>
+    <Link className="back-link" state={directory.origin} to={`/samples/${sample.id}`}>← {sample.code}</Link>
     <div className="sample-header">
       <div className="sample-header-copy">
         <h1>{sample.title}</h1>
         <p className="page-context">Timeline · {sample.code}</p>
         <p className="lead">The complete audit history for this sample, including normal processing, confirmations, notes, and changes.</p>
       </div>
-      <div className="header-actions"><StatusPill status={sample.status} /><Link className="button core-toolbar-action core-toolbar-icon" to={`/samples/${sample.id}`} aria-label="Open sample" title="Open sample"><ActionIcon name="open" /><span className="core-action-label">Open sample</span></Link></div>
+      <div className="header-actions"><StatusPill status={sample.status} /><Link className="button core-toolbar-action core-toolbar-icon" state={directory.origin} to={`/samples/${sample.id}`} aria-label="Open sample" title="Open sample"><ActionIcon name="open" /><span className="core-action-label">Open sample</span></Link></div>
     </div>
     <ReadStatus loading={loading} error={error} loadingMessage="Loading timeline…" errorTitle="Could not load timeline" onRetry={() => void load()} />
 

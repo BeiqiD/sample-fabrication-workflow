@@ -189,11 +189,32 @@ describe("explicit Processing run ownership", () => {
     await screen.findByRole("heading", { name: "No run yet" });
     fireEvent.click(screen.getByRole("button", { name: "Start run" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Start first process" }));
-    const picker = screen.getByRole("dialog", { name: "Choose the incoming process template" });
-    const link = await within(picker).findByRole("link", { name: "Import a workbook in Settings" });
+    const picker = await screen.findByRole("dialog", { name: "No process templates yet" });
+    const link = within(picker).getByRole("link", { name: "Import workbook" });
     expect(link.getAttribute("href")).toBe("/settings/import-workbook");
-    expect(picker.textContent).toContain("No process templates are available.");
+    expect(document.activeElement).toBe(link);
+    expect(within(picker).queryByRole("button", { name: "Compare structures" })).toBeNull();
+    expect(picker.textContent).toContain("Import a FabuBlox workbook in Settings");
+    expect(picker.textContent).toContain(value.code);
     expect(screen.queryByRole("link", { name: /export|report/i })).toBeNull();
+    noWrites();
+  });
+
+  it("only offers the first workbook after a successful empty read, including on retry", async () => {
+    value.runs = [];
+    vi.mocked(api.listTemplateFamilies).mockRejectedValueOnce(new Error("Interrupted template read"))
+      .mockResolvedValueOnce({ families: [], pagination: { page: 1, pageSize: 50, total: 0, totalPages: 0 } });
+    mount("?action=start");
+    const picker = within(await screen.findByRole("dialog", { name: "Choose the incoming process template" }));
+    const failure = await picker.findByRole("alert");
+    expect(failure.textContent).toContain("Interrupted template read");
+    expect(picker.queryByText(/No matching process families|No process templates yet/)).toBeNull();
+    expect(picker.queryByRole("link", { name: "Import workbook" })).toBeNull();
+    fireEvent.click(within(failure).getByRole("button", { name: "Retry process families" }));
+    const link = await picker.findByRole("link", { name: "Import workbook" });
+    expect(picker.queryByRole("alert")).toBeNull();
+    expect(document.activeElement).toBe(link);
+    expect(vi.mocked(api.listTemplateFamilies).mock.calls.map(([options]) => options?.query)).toEqual(["", ""]);
     noWrites();
   });
 

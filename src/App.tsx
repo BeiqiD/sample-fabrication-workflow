@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { REFERENCE_ROUTE_PATTERN } from "../shared/reference-destinations";
 import { workbookImportPath } from "./lib/templateRoutes";
+import { SampleDirectoryHistory } from "./lib/sample-directory-navigation";
 import { ActionIcon } from "./components/ActionIcon";
 import { NavigationIcon, type NavigationIconName } from "./components/NavigationIcon";
 import { LocalAuthenticationGate, LocalSessionAction } from "./components/LocalAuthenticationGate";
@@ -106,6 +107,7 @@ export function App() {
       </header>
       <main id="main-content" tabIndex={-1}>
         <LocalAuthenticationGate verifyRemoteIdentity>
+        <SampleDirectoryHistory>
         <RouteErrorBoundary resetKey={location.pathname}>
           <Suspense fallback={<div className="page route-loading"><p className="muted">Loading…</p></div>}>
           <Routes>
@@ -140,6 +142,7 @@ export function App() {
           </Routes>
           </Suspense>
         </RouteErrorBoundary>
+        </SampleDirectoryHistory>
         </LocalAuthenticationGate>
       </main>
     </div>

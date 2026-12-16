@@ -100,6 +100,37 @@ async function recordSample(page, origin) {
   return id;
 }
 
+async function checkDirectoryReturn(page, origin, sampleId) {
+  const code = "DEPLOY-001";
+  const row = page.getByRole("link", { name: /DEPLOY-001/ });
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(origin + "/processing?q=" + code);
+  await page.getByRole("button", { name: "Show all matches" }).click();
+  await row.waitFor();
+  assert.equal(await row.getAttribute("href"), "/processing/" + sampleId);
+  const results = page.url();
+  assert.equal(new URL(results).searchParams.get("status"), "all");
+  assert.equal(new URL(results).searchParams.get("q"), code);
+  await row.press("Enter");
+  await page.getByRole("heading", { name: "Delivery check", exact: true }).waitFor();
+  await page.getByRole("link", { name: "← Processing" }).click();
+  await row.waitFor();
+  assert.equal(page.url(), results);
+  assert(await row.evaluate(element => element === document.activeElement));
+
+  const query = new URLSearchParams({ q: code, status: "stored", sort: "code-asc", location: "W".repeat(200) });
+  await page.goto(origin + "/samples?" + query);
+  await page.getByRole("button", { name: "Clear filters" }).waitFor();
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await row.waitFor();
+  assert.equal(await row.getAttribute("href"), "/samples/" + sampleId);
+  assert.equal(await page.getByRole("searchbox").inputValue(), code);
+  assert.equal(new URL(page.url()).searchParams.get("sort"), "code-asc");
+  await page.setViewportSize(viewport);
+}
+
 async function checkDownload(page, origin, imported, sampleId) {
   await page.goto(origin + "/export");
   const [download, response] = await Promise.all([
@@ -148,6 +179,7 @@ async function rehearseDeployment() {
   });
   const imported = await importWorkbook(page, origin);
   const sampleId = await recordSample(page, origin);
+  await checkDirectoryReturn(page, origin, sampleId);
   const archive = await checkDownload(page, origin, imported, sampleId);
   await page.close();
   assert.deepEqual(failures, []);
@@ -158,4 +190,4 @@ async function rehearseDeployment() {
   return { workerSha256, chromium: browser.version(), migrations: report.migrations.length, archive };
 }
 
-console.log("Signed local browser verified workbook import, sample comments, image, link and ZIP.", await rehearseDeployment());
+console.log("Signed local browser verified workbook import, sample comments, image, link, directory return and ZIP.", await rehearseDeployment());

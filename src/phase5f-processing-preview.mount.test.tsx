@@ -310,6 +310,24 @@ describe("Phase 5F Processing start preview and picker boundaries", () => {
     expect(api.previewRunStart).toHaveBeenCalledTimes(2);
   });
 
+  it("clears an unsuccessful family search without offering another import", async () => {
+    vi.mocked(api.getProcessingSample).mockImplementation(async id => processing(id, false));
+    vi.mocked(api.listTemplateFamilies).mockResolvedValueOnce(families()).mockResolvedValueOnce(families([]));
+    workspace(); await openStart();
+    const dialog = within(picker());
+    await dialog.findByRole("button", { name: /^Process family/ });
+    const search = dialog.getByRole("textbox", { name: "Search process families" }) as HTMLInputElement;
+    fireEvent.change(search, { target: { value: "unmatched" } });
+    const clear = await dialog.findByRole("button", { name: "Clear search" });
+    expect(dialog.queryByRole("link", { name: "Import workbook" })).toBeNull();
+    fireEvent.click(clear);
+    await dialog.findByRole("button", { name: /^Process family/ });
+    expect(search.value).toBe("");
+    expect(document.activeElement).toBe(search);
+    expect(vi.mocked(api.listTemplateFamilies).mock.calls.map(([options]) => options?.query)).toEqual(["", "unmatched", ""]);
+    expect(api.startProcessRun).not.toHaveBeenCalled();
+  });
+
   it.each(["success", "failure"])("ignores an aborted family search's late %s", async outcome => {
     vi.mocked(api.getProcessingSample).mockImplementation(async id => processing(id, false));
     const old = deferred<Awaited<ReturnType<typeof api.listTemplateFamilies>>>();

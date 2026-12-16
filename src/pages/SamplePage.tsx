@@ -1,6 +1,7 @@
 import { Fragment, type FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { SAMPLE_STATUSES, SAMPLE_STATUS_LABELS, type SampleDetail, type SampleEvent, type SampleRun, type SampleStatus } from "../../shared/types";
+import { useSampleDirectoryReturn } from "../lib/sample-directory-navigation";
 import { ActionIcon } from "../components/ActionIcon";
 import { CommentAttachmentList } from "../components/CommentAttachmentList";
 import { CommentBody } from "../components/CommentBody";
@@ -62,6 +63,7 @@ function runStructureFrames(run: SampleRun) {
 
 export function SamplePage() {
   const { sampleId = "" } = useParams();
+  const directory = useSampleDirectoryReturn("/samples", sampleId);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const requestedFocus = searchParams.get("focus");
@@ -218,13 +220,13 @@ export function SamplePage() {
         confirmationCode: sampleDeleteConfirmation,
         expectedUpdatedAt: sample.updatedAt,
       });
-      navigate("/samples", { replace: true });
+      navigate(directory.backLink.to, { replace: true });
     } catch (error) { setSampleDeleteError((error as Error).message); }
     finally { setDeletingSample(false); }
   }
 
   if (!sample) return <div className="page">
-    <Link className="back-link" to="/samples">← Samples</Link>
+    <Link className="back-link" {...directory.backLink}>← {directory.label}</Link>
     <ReadStatus loading={loading} error={readError} loadingMessage="Loading sample…" errorTitle="Sample could not be loaded" retryLabel="Retry sample" onRetry={() => void load().catch(() => undefined)} />
   </div>;
   const {
@@ -247,7 +249,7 @@ export function SamplePage() {
   const currentStructure = currentStructurePresentation(sample);
 
   return <div className="page sample-overview-page">
-    <Link className="back-link" to="/samples">← Samples</Link>
+    <Link className="back-link" {...directory.backLink}>← {directory.label}</Link>
     <div className="sample-header">
       <div className="sample-header-copy">
         <h1>{sample.title}</h1>
@@ -262,6 +264,7 @@ export function SamplePage() {
           <Link
             className="button primary responsive-icon-button"
             to={processActionPath}
+            state={directory.origin}
             aria-label={processActionLabel}
             title={processActionLabel}
           >
@@ -271,7 +274,7 @@ export function SamplePage() {
           {activeMetrologyRun
             ? <Link
               className="button responsive-icon-button"
-              to={`/processing/${sample.id}?run=${encodeURIComponent(activeMetrologyRun.id)}`}
+              state={directory.origin} to={`/processing/${sample.id}?run=${encodeURIComponent(activeMetrologyRun.id)}`}
               aria-label={metrologyActionLabel}
               title={metrologyActionLabel}
             >
@@ -310,7 +313,7 @@ export function SamplePage() {
             <h2 className="card-title">Current structure</h2>
             <p className="card-value">{currentStructure.title}</p>
             <p className="card-meta">{currentStructure.detail}</p>
-            {latestProcessRun && <Link className="text-button structure-source-link" to={`/processing/${sample.id}?run=${encodeURIComponent(latestProcessRun.id)}`}>Open source run</Link>}
+            {latestProcessRun && <Link className="text-button structure-source-link" state={directory.origin} to={`/processing/${sample.id}?run=${encodeURIComponent(latestProcessRun.id)}`}>Open source run</Link>}
           </div>
           <SampleStateThumbnail sample={sample} />
       </article>
@@ -365,7 +368,7 @@ export function SamplePage() {
           <div className="sample-note-footer">
             <span className="sample-note-author">{note.actorEmail || (note.kind === "execution_detail" || note.kind === "execution_image" || note.kind === "deviation" || note.kind === "blocked_step" ? "Recorded process evidence" : "Unknown user")}</span>
             <div className="sample-note-actions">
-              {note.runId && <Link className="text-button" to={`/processing/${sample.id}?run=${encodeURIComponent(note.runId)}`}>Open in processing</Link>}
+              {note.runId && <Link className="text-button" state={directory.origin} to={`/processing/${sample.id}?run=${encodeURIComponent(note.runId)}`}>Open in processing</Link>}
               {note.sampleEvent && sampleEventAssetUrl(note.sampleEvent) && <button type="button" className="text-button" onClick={() => { setAssetDeleteError(""); setAssetToDelete(note.sampleEvent); }}>Delete image</button>}
               {note.sampleEvent && <button type="button" className="text-button danger-text-button" onClick={() => { setRecordDeleteError(""); setRecordToDelete(note.sampleEvent); }}>Delete note</button>}
               {note.submissionId && <button type="button" className="text-button danger-text-button" onClick={() => { setSubmissionDeleteError(""); setSubmissionToDelete({ id: note.submissionId!, body: note.body }); }}>Move Comment to trash</button>}
@@ -444,7 +447,7 @@ export function SamplePage() {
               </div>
               <div className="sample-run-progress"><strong>{progress.completed} / {progress.total}</strong><span>steps complete</span></div>
               <time>{new Date(run.completedAt || run.createdAt).toLocaleString()}</time>
-              <Link className="button" onClick={(event) => event.stopPropagation()} to={`/processing/${sample.id}?run=${encodeURIComponent(run.id)}`}>{run.status === "active" ? "Continue" : "View run"}</Link>
+              <Link className="button" onClick={(event) => event.stopPropagation()} state={directory.origin} to={`/processing/${sample.id}?run=${encodeURIComponent(run.id)}`}>{run.status === "active" ? "Continue" : "View run"}</Link>
             </summary>
             <div className="run-structure-history">
               {frames.length ? frames.map((frame, index) => <div className="run-structure-frame" key={frame.key}>
@@ -463,7 +466,7 @@ export function SamplePage() {
         </div>
         <div className="card recent-timeline-card">
           <SampleTimeline events={recentEvents} compact />
-          <Link className="button wide" to={`/samples/${sample.id}/timeline`}>View full timeline</Link>
+          <Link className="button wide" state={directory.origin} to={`/samples/${sample.id}/timeline`}>View full timeline</Link>
         </div>
       </section>
     </section>
@@ -489,7 +492,7 @@ export function SamplePage() {
     {showMetrologyPicker && <StandaloneMetrologyDialog
       sampleId={sample.id}
       onClose={() => setShowMetrologyPicker(false)}
-      onStarted={(runId) => navigate(`/processing/${sample.id}?run=${encodeURIComponent(runId)}`)}
+      onStarted={(runId) => navigate(`/processing/${sample.id}?run=${encodeURIComponent(runId)}`, { state: directory.origin })}
     />}
     {splitting && <SplitSampleDialog sample={sample} onCancel={() => setSplitting(false)} onComplete={async () => { setSplitting(false); await load(); }} />}
   </div>;
