@@ -80,6 +80,24 @@ const implementations = [
 ] as const;
 
 describe.each(implementations)("%s authority and platform boundaries", (_name, createFetch) => {
+  it("checks an assistant caller and its expected identity before using a key", async () => {
+    const { env, unexpected } = unavailableDatabase();
+    const serve = createFetch();
+    const signed = await access(env);
+    const configured = { ...signed.env, ASSISTANT_API_KEY: "test-managed-key", ASSISTANT_ALLOWED_EMAILS: administrator };
+    const post = (extra: Record<string, string>) => request(serve, configured, "/assistant", "POST", {
+      connection: { provider: "managed", host: "api.openai.com", model: "gpt-4.1-mini" },
+      question: "Read only", records: [], history: [],
+    }, { ...signed.headers, origin: "https://app.test", ...extra });
+    expect((await request(serve, configured, "/assistant", "GET")).status).toBe(403);
+    expect((await request(serve, configured, "/assistant", "GET", undefined, signed.headers)).status).toBe(200);
+    expect((await post({})).status).toBe(403);
+    expect((await post({ "x-sfw-expected-subject": "0".repeat(64) })).status).toBe(409);
+    expect((await post({ origin: "https://different.test" })).status).toBe(403);
+    expect(providerIO).not.toHaveBeenCalled();
+    expect(unexpected).not.toHaveBeenCalled();
+  });
+
   it("keeps health public without reading unavailable database or provider bindings", async () => {
     const { env, unexpected } = unavailableDatabase();
     const response = await request(createFetch(), env, "/health");

@@ -1,6 +1,7 @@
 import { captureApplicationOwner } from "../lib/authentication-client";
 import { discardR2Upload, R2UploadRequestError } from "../lib/r2-upload-client";
 import { findAvailableProjectPlacementPoint } from "../lib/project-placement-position";
+import { DraftDestination } from "../lib/assistant-draft";
 import {
   lazy,
   Suspense,
@@ -1868,7 +1869,7 @@ export function ProjectPage() {
     setSelectedItemIds([result.item.id]);
   }, []);
 
-  const startMarkdownCreate = useCallback((point: { x: number; y: number }) => {
+  const startMarkdownCreate = useCallback((point: { x: number; y: number }, initialValue = "") => {
     if (ownedContentReloadPending || !snapshot || saveStateRef.current === "conflict"
       || pendingReferenceRef.current || pendingReferenceRemovalRef.current
       || markdownEditorRef.current || pendingAttachmentRef.current || attachmentEditorRef.current
@@ -1888,13 +1889,14 @@ export function ProjectPage() {
       itemId,
       contentId: createProjectApiId("content"),
       placementId: createProjectApiId("placement"),
-      value: "",
+      value: initialValue,
       isNew: true,
       geometry: draftGeometry,
       status: "editing",
       message: null,
     });
     setSelectedItemIds([itemId]);
+    return true;
   }, [ownedContentReloadPending, snapshot, updateMarkdownEditor]);
 
   const startMarkdownEdit = useCallback((itemId: string, host: "surface" | "inspector" = "surface") => {
@@ -3017,7 +3019,7 @@ export function ProjectPage() {
     openReferences: openReferencePanel,
     openInspector: openInspectorPanel,
   };
-  const addOwnedContentAtCenter = (kind: "markdown" | "attachment") => {
+  const addOwnedContentAtCenter = (kind: "markdown" | "attachment", initialValue = "") => {
     if (contextCommands.createDisabled) return;
     setAddMenuOpen(false);
     const point = desktop && desktopView === "map"
@@ -3039,7 +3041,7 @@ export function ProjectPage() {
       }
       const placementGeometry = projectMarkdownGeometryAtPoint(availablePoint, 0);
       if (placementGeometry) mapSurfaceRef.current?.ensureGeometryVisible?.(placementGeometry);
-      startMarkdownCreate(availablePoint);
+      return startMarkdownCreate(availablePoint, initialValue);
     } else {
       // Keep the file chooser in the original click's user gesture.
       addMenuTriggerRef.current?.focus();
@@ -3528,6 +3530,12 @@ export function ProjectPage() {
     data-project-view={desktop ? desktopView : "reading"}
     data-reading-panel-open={readingActive && (referencePanelOpen || inspectorPanelOpen)}
   >
+    {!contextCommands.createDisabled && !activeEditor && !pendingAttachment && !confirmingProjectDeletion
+      && saveState === "saved" && blocker.state === "unblocked" && <DraftDestination
+        id={JSON.stringify(["project", snapshot.project.id, snapshot.project.revision])}
+        label={"New note · " + snapshot.project.title}
+        insert={text => addOwnedContentAtCenter("markdown", text) === true}
+      />}
     <header className="project-workspace-header" aria-label="Project workspace controls">
       <div className="project-workspace-identity">
         <Link className="back-link project-workspace-back" to="/projects"><ActionIcon name="arrow-left" />Projects</Link>

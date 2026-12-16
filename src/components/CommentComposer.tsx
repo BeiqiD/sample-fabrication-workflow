@@ -18,9 +18,11 @@ import { isTiffFile, prepareCommentImage } from "../lib/images";
 import { attachmentStatusLabel, formatAttachmentBytes } from "../lib/attachment-presentation";
 import { useOriginalFileStorageStatus } from "../lib/useManagedStorageStatus";
 import { captureApplicationOwner } from "../lib/authentication-client";
+import { DraftDestination } from "../lib/assistant-draft";
 
 interface CommentComposerProps {
   label: string;
+  assistantDraft?: { label: string; reveal?: () => void };
   sourceKey?: string;
   context: CreateCommentSubmissionInput["context"];
   onSubmitted: () => Promise<void>;
@@ -275,6 +277,7 @@ export function CommentComposer(props: CommentComposerProps) {
 
 function CommentComposerSession({
   label,
+  assistantDraft,
   sourceKey,
   context,
   onSubmitted,
@@ -900,6 +903,24 @@ function CommentComposerSession({
       }
     }}
   >
+    {assistantDraft && (individualNote || context.kind === "sample") && !body && !hasDraftItems && !preparing
+      && !dragging && !showLinkForm && !showAttachmentMenu && !draftError && !submissions.length && <DraftDestination
+        id={JSON.stringify([sourceIdentity, context])}
+        label={assistantDraft.label}
+        insert={text => {
+          const field = textareaRef.current;
+          if (!isCurrentSession() || !field || field.value || field.disabled || !text.trim() || text.length > 10_000) return false;
+          setBody(text);
+          if (adaptiveToolbarLayout) setToolbarExpanded(true);
+          if (assistantDraft.reveal) assistantDraft.reveal();
+          else {
+            field.focus({ preventScroll: true });
+            field.scrollIntoView?.({ block: "center", inline: "nearest" });
+          }
+          requestAnimationFrame(resizeTextarea);
+          return true;
+        }}
+      />}
     {dragging && <div className="comment-drop-overlay">Drop files to prepare comment images</div>}
     <div ref={composerRowRef} className="comment-composer-row">
       <textarea

@@ -143,7 +143,7 @@ export const api = {
   },
   listSampleDirectoryOptions: (signal?: AbortSignal) =>
     request<SampleDirectoryFilterOptions>("/sample-directory-options", signal ? { signal } : undefined),
-  getSample: (id: string) => request<SampleDetail>(`/samples/${id}`),
+  getSample: (id: string, signal?: AbortSignal) => request<SampleDetail>(`/samples/${encodeURIComponent(id)}`, signal ? { signal } : undefined),
   getProcessingSample: (id: string) => request<ProcessingSampleDetail>(`/samples/${id}?view=processing`),
   createSample: (input: CreateSampleInput) => request<{ id: string }>("/samples", {
     method: "POST",

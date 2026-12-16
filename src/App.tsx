@@ -6,6 +6,7 @@ import { SampleDirectoryHistory } from "./lib/sample-directory-navigation";
 import { ActionIcon } from "./components/ActionIcon";
 import { NavigationIcon, type NavigationIconName } from "./components/NavigationIcon";
 import { LocalAuthenticationGate, LocalSessionAction } from "./components/LocalAuthenticationGate";
+import { AssistantHost } from "./components/AssistantHost";
 import { RouteErrorBoundary } from "./components/RouteErrorBoundary";
 import "./reference-search.css";
 
@@ -52,6 +53,7 @@ function LegacyWorkbookImportRedirect() {
 
 export function App() {
   const location = useLocation();
+  const [assistantAnchor, setAssistantAnchor] = useState<HTMLSpanElement | null>(null);
   const navigationPath = location.pathname.replace(/\/+$/, "").toLowerCase();
   const settingsActive = navigationPath === "/settings" || navigationPath.startsWith("/settings/")
     || navigationPath === "/export" || navigationPath.startsWith("/maintenance/");
@@ -92,6 +94,7 @@ export function App() {
                 <NavigationIcon name={icon} /><span className="nav-link-label">{label}</span>
               </NavLink>)}
           </nav>
+          <span className="assistant-anchor" ref={setAssistantAnchor} />
           <LocalSessionAction />
           <button
             type="button"
@@ -107,6 +110,7 @@ export function App() {
       </header>
       <main id="main-content" tabIndex={-1}>
         <LocalAuthenticationGate verifyRemoteIdentity>
+        <AssistantHost anchor={assistantAnchor}>
         <SampleDirectoryHistory>
         <RouteErrorBoundary resetKey={location.pathname}>
           <Suspense fallback={<div className="page route-loading"><p className="muted">Loading…</p></div>}>
@@ -143,6 +147,7 @@ export function App() {
           </Suspense>
         </RouteErrorBoundary>
         </SampleDirectoryHistory>
+        </AssistantHost>
         </LocalAuthenticationGate>
       </main>
     </div>

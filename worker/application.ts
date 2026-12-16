@@ -25,6 +25,7 @@ import { sourceMaintenanceAdmission } from "./recovery/maintenance";
 import { maintenanceRoutes } from "./recovery/maintenance-routes";
 import { systemRecoveryRoutes } from "./recovery/routes";
 import { applicationIdentityAdmission, applicationIdentityRoutes } from "./platform/identity";
+import { assistantRoutes } from "./assistant";
 
 /** Transitional Cloudflare composition; business routes still require Env. */
 export function createWorkerApplication() {
@@ -49,6 +50,7 @@ export function createWorkerApplication() {
   app.route("/", storageConfigurationRoutes);
   app.use("*", fileAuthorityExecutionAdmission);
   app.route("/", platformRoutes);
+  app.route("/", assistantRoutes);
   app.route("/", storageSettingsRoutes);
   app.route("/", fileAuthorityRoutes);
   app.route("/", migrationRoutes);

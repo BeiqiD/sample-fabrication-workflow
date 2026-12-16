@@ -328,6 +328,7 @@ export function SamplePage() {
           <p className="card-label">Add a note or observation</p>
           <CommentComposer
             label="Add a note or observation"
+            assistantDraft={{ label: sample.code + " · sample note" }}
             sourceKey={`sample:${sample.id}`}
             submitLabel="Add note"
             context={{ kind: "sample", sampleId: sample.id, expectedUpdatedAt: sample.updatedAt }}
