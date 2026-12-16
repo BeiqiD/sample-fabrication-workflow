@@ -3,7 +3,7 @@
 ## 2026-12-16 development check
 
 This Phase 5F change covers the path from a directory to a sample, its first
-process and the return to the original results. The implementation was checked
+process and the return to the original results. The initial checks below ran
 at `7d7a766` on development base `6ff6f47`. It uses the existing API, database
 and access policy. There is no data migration.
 
@@ -41,6 +41,53 @@ The checks below describe that environment only.
 The signed [deployment rehearsal](../scripts/qa/phase5f/browser-deployment.mjs)
 keeps the narrow-screen return and filter checks in Verify. Mounted tests also
 exercise IME composition, stale reads, focus during a slow return and invalid
-navigation state. These checks leave physical-device ergonomics, other browser
-engines and authenticated use of the hosted development Worker for separate
-acceptance.
+navigation state.
+
+## Directory browser supplement
+
+The [six-case directory check](../scripts/qa/phase5f/README.md) started from a
+fresh, loopback-only Worker. In the first run on `72c3300`, the 390-pixel
+cases passed. The desktop check matched both the Storage navigation heading
+and the page title, then stopped. The original failure and shutdown results
+were retained. The corrected check requires a level-one page heading and also
+checks the sample link and its focus after browser Back.
+
+On `b0580e5` the seeder made 56 requests for 51 distinct samples and their
+verification. All six browser cases passed in 40.3 seconds. Four combinations
+of 390 and 1280 pixels with light and dark themes covered read retries,
+pagination, browser Back, Settings and export navigation without issuing
+writes. Two more cases withheld the response to an accepted Project creation.
+Each explicit retry reused the original input and resulted in exactly one
+new Project. The browser observed 120 GET responses and two replay POST
+responses. Two optional GET bodies were unavailable after navigation. All
+required observations completed. The Worker closed normally. SQLite integrity,
+foreign keys and attachment bytes passed after shutdown. The same six cases
+and physical checks passed again on `21044bc` after the file chooser changes.
+
+## File selection and accessibility
+
+The shared file chooser now separates its native browse and remove buttons.
+The hint describes the browse action. Inspected files can be replaced using
+Enter or Space, and removing a file returns focus to the browse button.
+After a read error the user can choose another file without starting an
+upload. The parser now explains how to recover from unreadable archives.
+
+At `21044bc`, Chromium checked 44 rendered states with axe-core 4.14.1 using
+the WCAG 2 A/AA, 2.1 A/AA and 2.2 AA tags. After page transitions settled
+there were no reported violations. The checks included status recovery, form
+errors, the filtered list, the empty picker and the file chooser. Manual
+review covered the names of the run buttons and decorative carets. The
+thumbnail text has at least 5.03 to 1 contrast against both stripe colors
+in both themes. Keyboard and drag/drop checks included replacing an invalid
+file, removing a selection, and retaining focus after file inspection.
+
+A separate headless Firefox 153 ESR check at `e9abdf2` exercised creation,
+workbook import, cancellation before confirmation, revealing stored results,
+return focus and long filters at seven widths in both themes. Firefox used
+a disposable cloud profile with its content sandbox disabled for this
+loopback-only test because the host refused user namespace setup. No
+application or deployed security setting changed.
+
+Physical phones, operating-system input methods, screen readers, Safari and
+authenticated use of the hosted development Worker still need separate checks.
+Automated checks alone do not establish accessibility conformance.
