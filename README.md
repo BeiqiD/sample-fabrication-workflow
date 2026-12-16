@@ -77,6 +77,11 @@ These rules favor a durable and honest record of each physical sample. Groups wi
 Use the return link above the sample to go back to your filtered results.
 If a status hides a search match, **Show all matches** keeps your search.
 
+During a run, **View step** goes to the first unfinished step in the grid.
+**Write note** targets only the sample named beside that step. Use Ctrl or
+Command plus Enter to add an individual text comment. The batch checkboxes
+still control common actions.
+
 ## Architecture
 
 The application deploys as one Cloudflare Worker project.

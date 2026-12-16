@@ -1,5 +1,10 @@
 # Product goal and roadmap
 
+**2026-12-16 daily processing.** The active run names the first unfinished
+step and its sample. View step and Write note go directly to that cell without
+altering the checked columns. The [browser check](./PROCESSING_SHORTCUTS_20261216.md)
+covers single and multi-sample operation, narrow displays and retained drafts.
+
 **2026-12-16 sample and first-process checkpoint.** Phase 5F now covers
 finding a stored sample, correcting a new sample before saving and returning
 to a filtered page after viewing its history or processing workspace. An
