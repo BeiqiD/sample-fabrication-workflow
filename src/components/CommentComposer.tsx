@@ -287,6 +287,7 @@ function CommentComposerSession({
   const isCurrentSession = () => owner.isCurrent() && sessionActive.current;
   const discardedSubmissions = useRef(new Set<string>());
   const sourceIdentity = sourceKey ?? commentComposerSource(context);
+  const individualNote = context.kind === "run_steps" && context.scope === "individual" && context.targets.length === 1;
   const [body, setBody] = useState("");
   const [images, setImages] = useState<DraftImage[]>([]);
   const [attachments, setAttachments] = useState<DraftAttachment[]>([]);
@@ -903,6 +904,13 @@ function CommentComposerSession({
     <div ref={composerRowRef} className="comment-composer-row">
       <textarea
         ref={textareaRef}
+        data-individual-note={individualNote || undefined}
+        onKeyDown={individualNote ? event => {
+          if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey
+            || event.nativeEvent.isComposing || event.keyCode === 229) return;
+          event.preventDefault();
+          if (!event.repeat && !preparing && !showLinkForm && body.trim()) event.currentTarget.form?.requestSubmit();
+        } : undefined}
         rows={1}
         aria-label={label}
         value={body}
@@ -991,7 +999,10 @@ function CommentComposerSession({
           </div>, document.body)}
         </div>
         {onCancel && <button type="button" className="comment-cancel-button" onClick={onCancel} aria-label="Cancel common comment" title="Cancel">×</button>}
-        <button className="button primary compact-button comment-add-button" disabled={preparing || (!body.trim() && !images.length && !attachments.length && !links.length)}>
+        <button className="button primary compact-button comment-add-button"
+          aria-keyshortcuts={individualNote ? "Control+Enter Meta+Enter" : undefined}
+          title={individualNote ? "Add individual comment (Ctrl or ⌘ + Enter)" : undefined}
+          disabled={preparing || (!body.trim() && !images.length && !attachments.length && !links.length)}>
           {preparing ? "Preparing…" : submitLabel}
         </button>
       </div>

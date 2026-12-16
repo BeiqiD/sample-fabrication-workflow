@@ -72,6 +72,55 @@ function fillExecution(dialog: HTMLElement) {
   fireEvent.change(within(dialog).getByRole("textbox", { name: /^Reason for deviation/ }), { target: { value: "Observed result" } });
 }
 
+describe("Current step shortcuts", () => {
+  it("targets the named unfinished sample even when unchecked and keeps both drafts", () => {
+    const view = renderOwners();
+    const first = ownerCell(view.container, 0);
+    const second = ownerCell(view.container, 1);
+    const notes = [first, second].map(cell => within(cell).getByRole("textbox", { name: "Individual comment" }) as HTMLTextAreaElement);
+    notes.forEach((note, index) => fireEvent.change(note, { target: { value: `Keep ${index}` } }));
+    fireEvent.click(screen.getByRole("button", { name: "View step for S-001" }));
+    expect(document.activeElement).toBe(first);
+    const checkboxes = screen.getAllByRole("checkbox") as HTMLInputElement[];
+    checkboxes.filter(box => box.checked).forEach(box => { if (box.checked) fireEvent.click(box); });
+    const selection = checkboxes.map(box => box.checked);
+    const columns = [view.a, view.b].map(({ sample, run }, index) => ({
+      sample, run: { ...run, steps: [{ ...run.steps[0], status: index ? "blocked" as const : "done" as const }] },
+    }));
+    view.rerender(<MultiSampleRunGrid {...view.props} primaryRun={columns[0].run} columns={columns} />);
+    expect(screen.getByText(/Current step · 1 of 1 · blocked/)).toBeTruthy();
+    expect(second.getAttribute("aria-current")).toBe("step");
+    expect(first.hasAttribute("aria-current")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Write note for S-002" }));
+    expect(document.activeElement).toBe(notes[1]);
+    expect(notes.map(input => input.value)).toEqual(["Keep 0", "Keep 1"]);
+    expect(checkboxes.map(box => box.checked)).toEqual(selection);
+    expect(view.onSaved).not.toHaveBeenCalled();
+    expect(api.confirmRunSteps).not.toHaveBeenCalled();
+  });
+
+  it("counts the current plan, skips finished entries and never suggests writing on a closed run", () => {
+    const { run, sample } = ownerFixture("a");
+    const step = run.steps[0];
+    run.steps = [
+      { ...step, id: "old", planStatus: "superseded" },
+      { ...step, id: "skipped", logicalStepKey: "skipped", status: "skipped" },
+      { ...step, position: 1, planPosition: 1, status: "in_progress" },
+    ];
+    const renderGrid = () => <MultiSampleRunGrid primaryRun={run} columns={[{ sample, run }]} onSaved={vi.fn()} />;
+    const view = render(renderGrid());
+    expect(screen.getByText(/Current step · 2 of 2 · in progress/)).toBeTruthy();
+    run.steps[2].status = "done";
+    view.rerender(renderGrid());
+    expect(screen.getByText(/No unfinished steps in this view/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Write note/ })).toBeNull();
+    run.status = "complete";
+    run.steps[2].status = "pending";
+    view.rerender(renderGrid());
+    expect(view.container.querySelector(".current-run-step")).toBeNull();
+  });
+});
+
 describe("Processing refresh scope from actual grid owner actions", () => {
   it("keeps mobile plan details and actual correction focus accessible after opening batch help", async () => {
     vi.stubGlobal("matchMedia", vi.fn((query: string) => ({ matches: true, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })));

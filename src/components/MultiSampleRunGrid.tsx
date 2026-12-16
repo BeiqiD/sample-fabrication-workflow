@@ -747,6 +747,21 @@ function MetrologyPickerDrawer({ state, onClose, onSaved }: {
 export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentChanged = onSaved, readOnly = false }: { columns: RunGridColumn[]; primaryRun: SampleRun; onSaved: (affectedSampleIds?: readonly string[]) => Promise<void>; onAttachmentChanged?: () => Promise<void>; readOnly?: boolean }) {
   const rows = useMemo(() => buildRunGrid(columns), [columns]);
   const currentRow = useMemo(() => findCurrentRunGridRow(rows), [rows]);
+  // Use the same first unfinished row as Jump to current. The named shortcut
+  // always targets one specific sample, independent of batch checkboxes.
+  const cursor = useMemo(() => {
+    if (!currentRow || readOnly || primaryRun.status !== "active") return null;
+    const index = currentRow.unfinishedColumnIndexes[0];
+    const column = columns[index];
+    const step = currentRow.row.steps[index];
+    if (!step || column?.run?.status !== "active") return null;
+    const steps = rows.map(row => row.steps[index]).filter(Boolean);
+    return {
+      code: column.sample.code, step, index,
+      key: `${currentRow.row.key}:${column.sample.id}`,
+      number: steps.indexOf(step) + 1, total: steps.length,
+    };
+  }, [columns, currentRow, primaryRun.status, readOnly, rows]);
   const currentRowSignature = currentRow ? `${currentRow.row.key}:${currentRow.unfinishedColumnIndexes.join(",")}` : "";
   const sectionByStart = useMemo(
     () => new Map(visibleRunGridSections(rows).map((section, index) => [
@@ -1036,19 +1051,26 @@ export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentC
     node.scrollTo({ left: Math.max(0, nextColumn * columnWidth), behavior: preferredScrollBehavior() });
   }
 
-  async function jumpToCurrent() {
+  async function jumpToCurrent(destination?: "step" | "note") {
     const node = scroller.current;
     const freshTarget = findCurrentRunGridRow(rows);
     const rowNode = freshTarget ? rowAnchors.current.get(freshTarget.row.key) : null;
     if (!node || !freshTarget || !rowNode) return;
 
     const unfinishedCells = freshTarget.unfinishedColumnIndexes.flatMap((columnIndex) => {
+      if (destination && cursor?.index !== columnIndex) return [];
       const column = columns[columnIndex];
       const key = column ? `${freshTarget.row.key}:${column.sample.id}` : "";
       const cell = key ? stepCellAnchors.current.get(key) : null;
       return cell ? [{ cell, columnIndex, key }] : [];
     });
     if (!unfinishedCells.length) return;
+
+    // Focus inside the user gesture so a mobile keyboard can open. Never
+    // redirect focus after the scroll, when the user may have moved on.
+    const targetCell = unfinishedCells[0].cell;
+    const note = destination === "note" ? targetCell.querySelector<HTMLTextAreaElement>("textarea[data-individual-note]:enabled") : null;
+    if (destination) (note ?? targetCell).focus({ preventScroll: true });
 
     const scrollerRect = node.getBoundingClientRect();
     const rowRect = rowNode.getBoundingClientRect();
@@ -1093,6 +1115,10 @@ export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentC
 
     function verticalTarget(stickyNamesVisible: boolean) {
       const usableTop = topbarBottom + (stickyNamesVisible ? stickyNamesHeight : 0);
+      if (note) {
+        const rect = note.getBoundingClientRect();
+        return clamp(window.scrollY + rect.top + rect.height / 2 - (usableTop + window.innerHeight) / 2, 0, maximumWindowScroll);
+      }
       const usableHeight = Math.max(0, window.innerHeight - usableTop);
       const tallRow = rowRect.height >= usableHeight - 32;
       const desired = tallRow
@@ -1118,7 +1144,8 @@ export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentC
 
     const chosenRect = chosenCell.cell.getBoundingClientRect();
     const chosenCenter = chosenRect.left + chosenRect.width / 2;
-    const shouldScrollHorizontally = visibleCells.length === 0;
+    const shouldScrollHorizontally = visibleCells.length === 0 || Boolean(destination
+      && (chosenRect.left < sampleViewportLeft || chosenRect.right > sampleViewportRight));
     const horizontalTarget = shouldScrollHorizontally
       ? clamp(node.scrollLeft + chosenCenter - sampleViewportCenter, 0, Math.max(0, node.scrollWidth - node.clientWidth))
       : node.scrollLeft;
@@ -1286,6 +1313,19 @@ export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentC
     <div className="run-grid-toolbar">
       <div className="run-grid-identity"><h3 className="card-title">{primaryRun.templateName}{primaryRun.runKind === "process" ? ` v${primaryRun.templateVersion}` : ""}</h3><p className="run-grid-run-meta">{primaryRun.runKind === "metrology" ? "Metrology" : `${primaryRun.templateType} · plan r${primaryRun.planRevisionNumber}`} · run {primaryRun.sequenceNo}</p></div>
       <div className="grid-scroll-buttons" aria-label="Sample columns">{scrollState.overflow && <button type="button" disabled={!scrollState.left} onClick={() => scrollColumns(-1)} aria-label="Scroll sample columns left">←</button>}<span>{columns.length} sample{columns.length === 1 ? "" : "s"}</span>{scrollState.overflow && <button type="button" disabled={!scrollState.right} onClick={() => scrollColumns(1)} aria-label="Scroll sample columns right">→</button>}</div>
+      {cursor ? <div className="current-run-step">
+        <div role="status" aria-atomic="true">
+          <small>Current step · {cursor.number} of {cursor.total} · {cursor.step.status.replace("_", " ")}</small>
+          <strong title={cursor.step.title}>{cursor.code} · {cursor.step.title}</strong>
+        </div>
+        <div className="current-step-actions">
+          <button type="button" className="button compact-button" onClick={() => void jumpToCurrent("step")}
+            aria-label={`View step for ${cursor.code}`}>View step</button>
+          <button type="button" className="button compact-button" onClick={() => void jumpToCurrent("note")}
+            aria-label={`Write note for ${cursor.code}`} disabled={pendingAction !== null}>Write note</button>
+        </div>
+      </div> : !readOnly && primaryRun.status === "active" && !currentRow && rows.length > 0 &&
+        <p className="current-run-step" role="status">No unfinished steps in this view.{primaryRun.runKind === "process" && " Use Run actions to finish the run."}</p>}
       <div className="run-grid-navigation-row">
         <details className="processing-grid-guidance"><summary>{primaryRun.runKind === "metrology" ? "Record and batch help" : "Plan and batch help"}</summary><div><p>{primaryRun.runKind === "metrology" ? "A standalone result record; it does not change the sample structure." : primaryRun.status === "active" ? "Plan on the left; actual execution stays in each sample column." : `${primaryRun.status} run · preserved in the sample chain`}</p><p>Common actions use checked samples</p></div></details>
         <div className="mobile-jump-dock">{mobileRunGrid && !showStickyNames ? jumpButton : null}</div>
@@ -1451,6 +1491,10 @@ export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentC
                   else stepCellAnchors.current.delete(cellKey);
                 }}
                 className={`sample-step-cell${step ? ` step-status-${step.status}` : " empty-cell"}${row.kind === "ad_hoc" ? " additional-step-cell" : ""}${row.kind === "metrology" ? " metrology-step-cell" : ""}${highlightedCellKey === cellKey ? " jump-current-highlight" : ""}`}
+                {...(cursor?.key === cellKey ? {
+                  tabIndex: -1, role: "group", "aria-current": "step" as const,
+                  "aria-label": `${cursor.code} · ${cursor.step.title}`,
+                } : {})}
                 key={cellKey}
               >
                 {step ? renderStepContent(column, step) : <span className="not-applicable">—</span>}
