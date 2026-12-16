@@ -1327,7 +1327,7 @@ export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentC
       </div> : !readOnly && primaryRun.status === "active" && !currentRow && rows.length > 0 &&
         <p className="current-run-step" role="status">No unfinished steps in this view.{primaryRun.runKind === "process" && " Use Run actions to finish the run."}</p>}
       <div className="run-grid-navigation-row">
-        <details className="processing-grid-guidance"><summary>{primaryRun.runKind === "metrology" ? "Record and batch help" : "Plan and batch help"}</summary><div><p>{primaryRun.runKind === "metrology" ? "A standalone result record; it does not change the sample structure." : primaryRun.status === "active" ? "Plan on the left; actual execution stays in each sample column." : `${primaryRun.status} run · preserved in the sample chain`}</p><p>Common actions use checked samples</p></div></details>
+        <details className="processing-grid-guidance"><summary>{primaryRun.runKind === "metrology" ? "Record and batch help" : "Plan and batch help"}</summary><div><p>{primaryRun.runKind === "metrology" ? "A standalone result record; it does not change the sample structure." : primaryRun.status === "active" ? "Plan on the left; actual execution stays in each sample column." : `${primaryRun.status} run · preserved in the sample chain`}</p><p>Common actions use checked samples</p>{cursor && <p>Write note opens the individual comment for the named sample. Press Ctrl or ⌘ + Enter to add it. Enter alone starts a new line.</p>}</div></details>
         <div className="mobile-jump-dock">{mobileRunGrid && !showStickyNames ? jumpButton : null}</div>
       </div>
     </div>
