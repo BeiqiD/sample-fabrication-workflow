@@ -60,4 +60,22 @@ describe("upload picker command ownership", () => {
     expect(onFile).toHaveBeenCalledExactlyOnceWith(file);
     expect(browse).not.toHaveBeenCalled();
   });
+
+  it.each([false, true])("restores the picker after parsing unless focus moved (moved=%s)", moved => {
+    const file = new File(["value"], "measurement.csv", { type: "text/csv" });
+    const renderPicker = (value: File | null, disabled = false) => <>
+      <FileDropzone accept="text/csv" file={value} disabled={disabled} label="Choose file" onFile={vi.fn()} />
+      <button type="button">Another control</button>
+    </>;
+    const { rerender } = render(renderPicker(null));
+    const button = screen.getByRole("button", { name: "Choose file" });
+    const other = screen.getByRole("button", { name: "Another control" });
+    button.focus();
+    fireEvent.change(screen.getByLabelText("Choose file", { selector: "input" }), { target: { files: [file] } });
+    rerender(renderPicker(file, true));
+    button.blur();
+    if (moved) other.focus();
+    rerender(renderPicker(file));
+    expect(document.activeElement).toBe(moved ? other : screen.getByRole("button", { name: "Replace measurement.csv" }));
+  });
 });

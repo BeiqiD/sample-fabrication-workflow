@@ -142,7 +142,7 @@ export function FabubloxImporter({ onImported }: FabubloxImporterProps) {
         setConversionFormatId(parsed.detected.formatId === "classic-layer-stack" ? "capability-flow" : "classic-layer-stack");
       }
     } catch (error) {
-      if (isCurrentSession() && parseGeneration.current === generation) setError(`Could not read FabuBlox workbook: ${(error as Error).message}`);
+      if (isCurrentSession() && parseGeneration.current === generation) setError(`Could not read FabuBlox workbook. ${(error as Error).message}`);
     } finally {
       if (isCurrentSession() && parseGeneration.current === generation) setBusy(false);
     }

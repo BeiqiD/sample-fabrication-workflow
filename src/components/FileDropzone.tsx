@@ -17,6 +17,7 @@ export function FileDropzone({ accept, file, label, hint, compact = false, disab
   const dragDepth = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const browseRef = useRef<HTMLButtonElement>(null);
+  const pendingFocus = useRef<File | null>(null);
   const hintId = useId();
   const nameId = useId();
 
@@ -26,6 +27,23 @@ export function FileDropzone({ accept, file, label, hint, compact = false, disab
     setPreviewUrl(url);
     return () => URL.revokeObjectURL(url);
   }, [file]);
+
+  // Parsing can disable the focused button. Give focus back only for the
+  // same selection and only if the user hasn't moved to another control.
+  useEffect(() => {
+    if (disabled || !pendingFocus.current) return;
+    const selected = pendingFocus.current;
+    pendingFocus.current = null;
+    if (selected === file && document.activeElement === document.body) {
+      browseRef.current?.focus({ preventScroll: true });
+    }
+  }, [disabled, file]);
+
+  function selectFile(next: File | null) {
+    if (disabled) return;
+    pendingFocus.current = document.activeElement === browseRef.current ? next : null;
+    onFile(next);
+  }
 
   function browse() {
     if (disabled || !inputRef.current) return;
@@ -41,11 +59,11 @@ export function FileDropzone({ accept, file, label, hint, compact = false, disab
     onDragLeave={(event) => { event.preventDefault(); dragDepth.current -= 1; if (dragDepth.current <= 0) { dragDepth.current = 0; setDragging(false); } }}
     onDrop={(event) => {
       event.preventDefault(); dragDepth.current = 0; setDragging(false);
-      if (!disabled) onFile(event.dataTransfer.files?.[0] ?? null);
+      selectFile(event.dataTransfer.files?.[0] ?? null);
     }}
   >
     <input ref={inputRef} type="file" hidden aria-label={label} accept={accept} capture={capture} disabled={disabled}
-      onChange={(event) => { if (!disabled) onFile(event.target.files?.[0] ?? null); }} />
+      onChange={(event) => selectFile(event.target.files?.[0] ?? null)} />
     {previewUrl && <img src={previewUrl} alt="Selected upload preview" />}
     <span className="file-drop-copy">
       <button ref={browseRef} type="button" className="file-drop-trigger" disabled={disabled} aria-disabled={disabled}
@@ -58,7 +76,7 @@ export function FileDropzone({ accept, file, label, hint, compact = false, disab
       onClick={(event) => {
         event.stopPropagation();
         browseRef.current?.focus({ preventScroll: true });
-        onFile(null);
+        selectFile(null);
       }}>Remove</button>}
   </div>;
 }
