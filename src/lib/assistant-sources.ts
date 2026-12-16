@@ -61,6 +61,9 @@ const exclude = [
   "input", "textarea", "select", "button", "form", "script", "style", "noscript", "svg", "template",
   "[contenteditable]", "[hidden]", "[inert]", '[aria-hidden="true"]', '[role="dialog"]', '[role="textbox"]',
   ".visually-hidden", ".cm-editor", ".project-rich-editor", ".project-rich-editor-preview", "[data-assistant-private]",
+  ".sample-note-author", ".comment-card-copy > small", ".event-meta > span", ".deleted-event",
+  ".comment-attachment-list", ".sample-note-attachments", ".sample-note-content:has(.comment-upload-state)",
+  ".comment-card-copy:has(.comment-upload-state)",
 ].join(",");
 export function capturePageText(main: HTMLElement, path: string) {
   if (!readablePage(path)) return null;
@@ -73,7 +76,7 @@ export function capturePageText(main: HTMLElement, path: string) {
         if (node.matches(exclude)) return NodeFilter.FILTER_REJECT;
         if (node.parentElement?.matches("details:not([open])") && !node.matches("summary")) return NodeFilter.FILTER_REJECT;
         const style = window.getComputedStyle(node);
-        if (style.display === "none" || style.visibility !== "visible" && style.visibility !== "" || style.opacity === "0") {
+        if (style.display === "none" || (style.visibility !== "visible" && style.visibility !== "") || style.opacity === "0") {
           return NodeFilter.FILTER_REJECT;
         }
         return NodeFilter.FILTER_SKIP;

@@ -58,6 +58,10 @@ describe("Assistant text capture", () => {
       + '<form>pending</form><span aria-hidden="true">icon</span><div inert>inert</div>'
       + '<button>action</button><div contenteditable>draft</div><div role="dialog">modal</div>'
       + '<div class="project-rich-editor-preview">preview</div><div data-assistant-private>secret</div>'
+      + '<div class="comment-card-copy"><small>author@example.test</small></div>'
+      + '<div class="sample-note-author">sample@example.test</div><div class="event-meta"><span>actor@example.test</span></div>'
+      + '<div class="comment-attachment-list">filename</div><div class="sample-note-attachments">file</div>'
+      + '<div class="sample-note-content"><strong class="comment-upload-state">failed</strong>unfinished</div>'
       + '<div style="display:none"><p>concealed</p></div><p style="visibility:hidden">private</p>'
       + '<details><summary>Title</summary>folded<p>hidden</p></details><img alt="file" src="/asset">'
       + '<div class="visually-hidden">hidden</div><p>已记录</p>';

@@ -140,6 +140,7 @@ export default function AssistantPopup({ open, dismiss }: PopupProps) {
     tabIndex={-1} ref={dialog} onKeyDown={event => {
       // Keep application shortcuts (especially Project save) out of the dialog.
       event.stopPropagation();
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") event.preventDefault();
       if (event.key === "Escape" && !event.nativeEvent.isComposing) dismiss(false);
     }}>
     <div className="assistant-header">
@@ -187,7 +188,7 @@ export default function AssistantPopup({ open, dismiss }: PopupProps) {
                   placeholder="Enter a model from your API account" onChange={e => setModel(e.target.value)} /></label>
                 <label>Temporary API key<input type="password" value={apiKey} disabled={pending} maxLength={512} autoComplete="off"
                   spellCheck={false} placeholder="Paste a provider API key" onChange={e => setKey(e.target.value)} /></label>
-                <p>The key stays in memory until you close the assistant or reload. It goes through this server to {connection?.host} only when you send.</p>
+                <p>Kept in memory until you close or reload. Sent through this server to {connection?.host} only with your messages.</p>
                 {apiKey && <button className="text-button" type="button" disabled={pending} onClick={() => setKey("")}>Forget key</button>}
                 {apiKey && !ready && <p role="alert">Check the model ID and API key format.</p>}
               </>}
