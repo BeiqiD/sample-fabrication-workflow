@@ -61,7 +61,7 @@ describe("Read-only assistant", () => {
     expect(upstream).toHaveBeenCalledOnce();
     const [to, init] = upstream.mock.calls[0];
     expect(to).toBe("https://api.openai.com/v1/chat/completions");
-    expect(init?.redirect).toBe("error");
+    expect(init?.redirect).toBe("manual");
     expect(init?.headers).toEqual({ "Content-Type": "application/json", Authorization: "Bearer " + personalKey });
     const body = JSON.parse(String(init?.body));
     expect(body).toEqual({ model: personal.model, stream: false, store: false, max_completion_tokens: 2048,

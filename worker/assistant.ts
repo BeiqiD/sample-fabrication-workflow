@@ -137,8 +137,10 @@ assistantRoutes.post("/assistant", async c => {
   try {
     request.signal.addEventListener("abort", cancel, { once: true });
     if (request.signal.aborted) return c.json({ error: "timeout" }, 504);
+    // workerd supports manual or follow. Treat all 3xx responses as errors
+    // below, without forwarding the credential or body to a new location.
     const response = await fetch(target.url, {
-      method: "POST", redirect: "error", signal: controller.signal,
+      method: "POST", redirect: "manual", signal: controller.signal,
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + target.key },
       body: JSON.stringify({
         model: target.model, messages: messages(input), stream: false,
