@@ -202,6 +202,62 @@ describe("Processing refresh after a step action or note", () => {
     await screen.findByText("Step changed elsewhere");
     expect(requests()).toEqual(ids);
   });
+
+  it("keeps the same common editor, draft and link across phone and desktop layouts", async () => {
+    const media = Object.assign(new EventTarget(), { matches: false });
+    vi.stubGlobal("matchMedia", (query: string) => query === "(max-width: 720px)"
+      ? media : { matches: false, addEventListener() {}, removeEventListener() {} });
+    const changeLayout = (mobile: boolean) => {
+      media.matches = mobile;
+      act(() => { media.dispatchEvent(new Event("change")); });
+    };
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await ready();
+    const open = screen.getByRole("button", { name: "Add a comment to checked samples" });
+    fireEvent.click(open);
+    const box = screen.getByRole("textbox", { name: "Add to checked samples" }) as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: "共享观察" } });
+    fireEvent.click(within(box.form!).getByRole("button", { name: "Add attachment" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Add attachment link" }));
+    const url = screen.getByLabelText("URL") as HTMLInputElement;
+    fireEvent.change(url, { target: { value: "https://example.invalid/observation" } });
+    changeLayout(true);
+    expect(within(screen.getByRole("dialog")).getByLabelText("URL")).toBe(url);
+    expect(confirm).not.toHaveBeenCalled();
+    fireEvent.keyDown(document, { key: "Escape", isComposing: true });
+    expect(confirm).not.toHaveBeenCalled();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(confirm).toHaveBeenCalledOnce();
+    changeLayout(false);
+    expect(screen.getByRole("textbox", { name: "Add to checked samples" })).toBe(box);
+    expect(box.value).toBe("共享观察");
+    expect(url.value).toBe("https://example.invalid/observation");
+    fireEvent.change(box, { target: { value: "" } });
+    fireEvent.click(open);
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(url.isConnected).toBe(true);
+    confirm.mockReturnValue(true);
+    fireEvent.click(within(box.form!).getByRole("button", { name: "Cancel common comment" }));
+    expect(url.isConnected).toBe(false);
+    expect(requests()).toEqual(ids);
+  });
+
+  it("does not close the next common draft when a previous submission finishes", async () => {
+    const { finish } = comments();
+    const held = deferred<{ ok: true; status: "ready" }>();
+    finish.mockReturnValue(held.promise);
+    await ready();
+    fireEvent.click(screen.getByRole("button", { name: "Add a comment to checked samples" }));
+    const note = screen.getByRole("textbox", { name: "Add to checked samples" }) as HTMLTextAreaElement;
+    fireEvent.change(note, { target: { value: "First" } });
+    fireEvent.submit(note.form!);
+    await waitFor(() => expect(finish).toHaveBeenCalledOnce());
+    fireEvent.change(note, { target: { value: "Second" } });
+    await act(async () => held.resolve({ ok: true, status: "ready" }));
+    expect(note.isConnected).toBe(true);
+    expect(note.value).toBe("Second");
+    expect(screen.queryByText("Uploading comment…")).toBeNull();
+  });
 });
 
 describe("Processing grouped confirmation through the actual grid and page", () => {

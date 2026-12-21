@@ -322,7 +322,9 @@ function CommentComposerSession({
     ? "Checking file storage connection…"
     : storageResult?.error ?? storage?.message ?? "";
   const hasDraftItems = images.length > 0 || attachments.length > 0 || links.length > 0 || rejected.length > 0;
-  useNoteDraft(textareaRef, Boolean(body.trim()) || hasDraftItems || preparing);
+  const unsent = Boolean(body.trim()) || hasDraftItems || preparing;
+  const noTargets = context.kind === "run_steps" && !context.targets.length;
+  useNoteDraft(textareaRef, unsent);
 
   useEffect(() => {
     sessionActive.current = true;
@@ -647,7 +649,7 @@ function CommentComposerSession({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!isCurrentSession() || preparing || (!body.trim() && !images.length && !attachments.length && !links.length)) return;
+    if (!isCurrentSession() || noTargets || preparing || (!body.trim() && !images.length && !attachments.length && !links.length)) return;
     if (!storageReady && (attachments.length > 0 || images.some((image) => image.attachOriginal))) {
       setDraftError(storageMessage);
       return;
@@ -892,6 +894,7 @@ function CommentComposerSession({
   }
 
   return <form
+    data-unsent-note={unsent || undefined}
     className={`grid-comment-composer${dragging ? " dragging" : ""}${adaptiveToolbarLayout ? " adaptive-toolbar-layout" : ""}${adaptiveToolbarLayout && toolbarExpanded ? " is-expanded" : ""}`}
     onDragEnter={(event) => { event.preventDefault(); setDragging(true); }}
     onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; }}
@@ -1031,7 +1034,7 @@ function CommentComposerSession({
         <button className="button primary compact-button comment-add-button"
           aria-keyshortcuts={individualNote ? "Control+Enter Meta+Enter" : undefined}
           title={individualNote ? "Add individual comment (Ctrl or ⌘ + Enter)" : undefined}
-          disabled={preparing || (!body.trim() && !images.length && !attachments.length && !links.length)}>
+          disabled={noTargets || preparing || (!body.trim() && !images.length && !attachments.length && !links.length)}>
           {preparing ? "Preparing…" : submitLabel}
         </button>
       </div>
@@ -1152,9 +1155,10 @@ function LinkAttachmentForm({
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const linkRef = useRef<HTMLInputElement>(null);
-  useNoteDraft(linkRef, Boolean(url.trim() || title.trim() || description.trim()));
+  const unsent = Boolean(url.trim() || title.trim() || description.trim());
+  useNoteDraft(linkRef, unsent);
 
-  return <div className="attachment-link-form">
+  return <div className="attachment-link-form" data-unsent-note={unsent || undefined}>
     <label>URL<input ref={linkRef} type="url" required value={url} onChange={(event) => {
       setUrl(event.target.value);
       if (!title) setTitle(inferredLinkTitle(event.target.value));
