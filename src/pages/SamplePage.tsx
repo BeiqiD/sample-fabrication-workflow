@@ -8,6 +8,7 @@ import { CommentBody } from "../components/CommentBody";
 import { CommentComposer, CommentSubmissionRecovery } from "../components/CommentComposer";
 import { ConfirmDeleteDialog } from "../components/ConfirmDeleteDialog";
 import { DiagramGallery } from "../components/MultiSampleRunGrid";
+import { useBeforeNoteAction } from "../components/NoteDraftGuard";
 import { SampleReferenceSourceFocus } from "../components/ReferenceSourceFocus";
 import { SampleStateThumbnail } from "../components/SampleStateThumbnail";
 import { SampleTimeline } from "../components/SampleTimeline";
@@ -62,6 +63,7 @@ function runStructureFrames(run: SampleRun) {
 }
 
 export function SamplePage() {
+  const beforeNoteAction = useBeforeNoteAction();
   const { sampleId = "" } = useParams();
   const directory = useSampleDirectoryReturn("/samples", sampleId);
   const navigate = useNavigate();
@@ -286,7 +288,7 @@ export function SamplePage() {
               className="button responsive-icon-button"
               aria-label={metrologyActionLabel}
               title={metrologyActionLabel}
-              onClick={() => setShowMetrologyPicker(true)}
+              onClick={beforeNoteAction(() => setShowMetrologyPicker(true))}
             >
               <ActionIcon name="metrology" />
               <span className="responsive-action-label">{metrologyActionLabel}</span>
@@ -473,7 +475,12 @@ export function SamplePage() {
     </section>
     <section className="sample-danger-zone sample-delete-section" aria-labelledby="sample-delete-title">
       <div><h2 id="sample-delete-title">Delete sample</h2><small>Remove this sample and its processing history.</small></div>
-      <button type="button" className="button danger" disabled={editingDetails || updatingDetails || deletingSample} onClick={() => { setSampleDeleteConfirmation(""); setSampleDeleteError(""); setConfirmingSampleDeletion(true); }}>Delete sample</button>
+      <button type="button" className="button danger" disabled={editingDetails || updatingDetails || deletingSample}
+        onClick={beforeNoteAction(() => {
+          setSampleDeleteConfirmation("");
+          setSampleDeleteError("");
+          setConfirmingSampleDeletion(true);
+        })}>Delete sample</button>
     </section>
     {recordToDelete && <ConfirmDeleteDialog title="Delete this sample note?" description="The note will disappear from Notes & observations, while the Timeline will retain a deletion audit entry." summary={recordToDelete.body?.trim() || (sampleEventAssetUrl(recordToDelete) ? "Photo observation" : "Empty note")} deleting={deletingRecord} error={recordDeleteError} eyebrow="Delete note" confirmLabel="Delete note" onCancel={() => { setRecordToDelete(null); setRecordDeleteError(""); }} onConfirm={() => void deleteRecord()} />}
     {assetToDelete && <ConfirmDeleteDialog title="Delete this image attachment?" description="The image will be detached from the record. The Timeline will retain a text-only audit entry showing that an image was removed." summary={assetToDelete.body?.trim() || "Image attachment"} deleting={deletingAsset} error={assetDeleteError} eyebrow="Delete image" confirmLabel="Delete image" onCancel={() => { setAssetToDelete(null); setAssetDeleteError(""); }} onConfirm={() => void deleteAsset()} />}

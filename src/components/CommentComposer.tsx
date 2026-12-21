@@ -19,13 +19,14 @@ import { attachmentStatusLabel, formatAttachmentBytes } from "../lib/attachment-
 import { useOriginalFileStorageStatus } from "../lib/useManagedStorageStatus";
 import { captureApplicationOwner } from "../lib/authentication-client";
 import { DraftDestination } from "../lib/assistant-draft";
+import { useNoteDraft } from "./NoteDraftGuard";
 
 interface CommentComposerProps {
   label: string;
   assistantDraft?: { label: string; reveal?: () => void };
   sourceKey?: string;
   context: CreateCommentSubmissionInput["context"];
-  onSubmitted: () => Promise<void>;
+  onSubmitted: (affectedSampleIds?: readonly string[]) => Promise<void>;
   onCancel?: () => void;
   submitLabel?: string;
   adaptiveToolbarLayout?: boolean;
@@ -321,6 +322,9 @@ function CommentComposerSession({
     ? "Checking file storage connection…"
     : storageResult?.error ?? storage?.message ?? "";
   const hasDraftItems = images.length > 0 || attachments.length > 0 || links.length > 0 || rejected.length > 0;
+  const unsent = Boolean(body.trim()) || hasDraftItems || preparing;
+  const noTargets = context.kind === "run_steps" && !context.targets.length;
+  useNoteDraft(textareaRef, unsent);
 
   useEffect(() => {
     sessionActive.current = true;
@@ -582,12 +586,18 @@ function CommentComposerSession({
     }
   }
 
-  async function finalizeIfComplete(submissionId: string) {
+  async function finalizeIfComplete(submissionId: string, submitted?: AcceptedCommentSubmissionInput["context"]) {
     if (!isCurrentSession() || discardedSubmissions.current.has(submissionId)) return false;
     try {
       await api.finalizeCommentSubmission(submissionId);
       if (!isCurrentSession() || discardedSubmissions.current.has(submissionId)) return false;
-      await onSubmitted();
+      // A shared row can have different checked samples by the time uploads
+      // finish. Only the accepted submission can identify the affected samples.
+      if (submitted?.kind === "run_steps") {
+        await onSubmitted([...new Set(submitted.targets.map(target => target.sampleId))]);
+      } else {
+        await onSubmitted();
+      }
       if (!isCurrentSession()) return false;
       finishCommentSubmission(submissionId);
       if (isCurrentSession()) setSubmissions((current) => current.filter((submission) => submission.id !== submissionId));
@@ -622,7 +632,7 @@ function CommentComposerSession({
         }
       }));
       if (queueController.signal.aborted) return;
-      if (results.every(Boolean)) await finalizeIfComplete(local.id);
+      if (results.every(Boolean)) await finalizeIfComplete(local.id, input.context);
       else updateSubmission(local.id, (submission) => ({ ...submission, status: "failed", error: "Upload incomplete" }));
     } catch (error) {
       updateSubmission(local.id, (submission) => ({
@@ -639,7 +649,7 @@ function CommentComposerSession({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!isCurrentSession() || preparing || (!body.trim() && !images.length && !attachments.length && !links.length)) return;
+    if (!isCurrentSession() || noTargets || preparing || (!body.trim() && !images.length && !attachments.length && !links.length)) return;
     if (!storageReady && (attachments.length > 0 || images.some((image) => image.attachOriginal))) {
       setDraftError(storageMessage);
       return;
@@ -770,6 +780,11 @@ function CommentComposerSession({
       input,
     };
     setSubmissions((current) => [local, ...current]);
+    clearDraft();
+    void startSubmission(input, local);
+  }
+
+  function clearDraft() {
     for (const image of images) URL.revokeObjectURL(image.previewUrl);
     setBody("");
     setImages([]);
@@ -778,7 +793,6 @@ function CommentComposerSession({
     setRejected([]);
     setToolbarExpanded(false);
     requestAnimationFrame(resizeTextarea);
-    void startSubmission(input, local);
   }
 
   async function retryItem(submissionId: string, itemId: string, selected?: File) {
@@ -807,7 +821,7 @@ function CommentComposerSession({
       if (await commentUploadQueue.run(
         () => uploadItem(submissionId, retry, queueController.signal),
         queueController.signal,
-      )) await finalizeIfComplete(submissionId);
+      )) await finalizeIfComplete(submissionId, submission.input.context);
     } catch (error) {
       if (!(error instanceof DOMException && error.name === "AbortError")) updateUploadItem(submissionId, itemId, (current) => ({ ...current, error: (error as Error).message }));
     } finally {
@@ -884,6 +898,7 @@ function CommentComposerSession({
   }
 
   return <form
+    data-unsent-note={unsent || undefined}
     className={`grid-comment-composer${dragging ? " dragging" : ""}${adaptiveToolbarLayout ? " adaptive-toolbar-layout" : ""}${adaptiveToolbarLayout && toolbarExpanded ? " is-expanded" : ""}`}
     onDragEnter={(event) => { event.preventDefault(); setDragging(true); }}
     onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; }}
@@ -894,6 +909,14 @@ function CommentComposerSession({
       void insertAsCommentImages([...event.dataTransfer.files]);
     }}
     onSubmit={(event) => { void submit(event); }}
+    onReset={(event) => {
+      event.preventDefault();
+      if (preparing) return;
+      clearDraft();
+      setShowLinkForm(false);
+      setShowAttachmentMenu(false);
+      setDraftError("");
+    }}
     onClickCapture={(event) => { if (preparing) { event.preventDefault(); event.stopPropagation(); } }}
     onBlur={(event) => {
       if (!adaptiveToolbarLayout) return;
@@ -1023,7 +1046,7 @@ function CommentComposerSession({
         <button className="button primary compact-button comment-add-button"
           aria-keyshortcuts={individualNote ? "Control+Enter Meta+Enter" : undefined}
           title={individualNote ? "Add individual comment (Ctrl or ⌘ + Enter)" : undefined}
-          disabled={preparing || (!body.trim() && !images.length && !attachments.length && !links.length)}>
+          disabled={noTargets || preparing || (!body.trim() && !images.length && !attachments.length && !links.length)}>
           {preparing ? "Preparing…" : submitLabel}
         </button>
       </div>
@@ -1143,9 +1166,12 @@ function LinkAttachmentForm({
   const [url, setUrl] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const linkRef = useRef<HTMLInputElement>(null);
+  const unsent = Boolean(url.trim() || title.trim() || description.trim());
+  useNoteDraft(linkRef, unsent);
 
-  return <div className="attachment-link-form">
-    <label>URL<input type="url" required value={url} onChange={(event) => {
+  return <div className="attachment-link-form" data-unsent-note={unsent || undefined}>
+    <label>URL<input ref={linkRef} type="url" required value={url} onChange={(event) => {
       setUrl(event.target.value);
       if (!title) setTitle(inferredLinkTitle(event.target.value));
     }} placeholder="https://…" /></label>

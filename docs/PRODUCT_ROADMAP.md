@@ -1,5 +1,11 @@
 # Product goal and roadmap
 
+**2026-12-21 notes and processing.** Sample and step notes now warn before
+navigation or actions that would discard drafts. Shared notes survive the
+phone layout change. In the [eight-sample check](./NOTE_DRAFTS_20261221.md),
+five common operations needed nine processing reads in total, down from forty.
+Physical phone testing and a signed-in hosted check remain open.
+
 **2026-12-16 optional AI assistant.** The [Worker assistant](./ASSISTANT_20261216.md)
 supports direct questions and summaries of user-reviewed page text or selected
 project and sample excerpts. A user can place a reply into an empty individual
@@ -794,7 +800,7 @@ latency.
 | P0 | Remote CI stability/fixture cost | Preserve the complete default local/remote qualification at `af8f374`, then measure remaining fixture cost; the default Vitest deadline stays at 5 seconds and existing case-specific limits are unchanged. Retain exact migration upgrades, corrupt-data failures, real native fixtures, test isolation and required status mapping. A larger whole-job budget alone is not a performance correction. |
 | P1 | Multi-card placement save | Existing [scale acceptance](./BACKEND_RELIABILITY_ACCEPTANCE.md) records 250/500 serial placement PATCHes. Re-measure synchronized code; only if requests dominate, introduce independently reviewed bounded batch geometry preserving revision conflicts, lost ACKs, retry identities, undo and Saved state. |
 | Delivered | Map/Reading repeated derivation | Shared canonical descriptors are integrated in #251; retain Reading order and stable geometry/object identities. Further changes require a new measured bottleneck. |
-| Single-owner measured; next separate group slice | Processing reload scope | Actual `ee171339` single-owner Save reduced 8 GETs / 26,170 bytes to 1 GET / 3,329 bytes; six cost phases passed 8,0,1,8,7,8 reads. A three-owner group still refetches eight owners; private 29-test/type candidate targets 3 reads and needs actual new-artifact acceptance. Preserve shared-operation ownership, stale-read protection and grid/dialog state. |
+| Measured | Processing reload scope | [Group completion](./PHASE_5F_RETRY_GROUP_MOTION_ACCEPTANCE.md) reads three affected samples out of eight. [Step actions and comments](./NOTE_DRAFTS_20261221.md) now read one for an individual action and three for a three-sample comment. Preserve full refresh for unknown scope, retry and incomplete caches. |
 | P2 | Export/version maintenance | Review repeated mechanics across frozen V19–V24 snapshot/validator generations. Extract only behaviorally identical utilities; preserve each immutable catalog/fingerprint, supported reader, exclusions and accepted receipt/hold invariants. |
 | P2 | FP3–FP5 runner and archive efficiency | **Reuse** the already implemented bounded streaming and persistent job execution; profile hashing, source readback, provider latency, memory and per-step budgets. The legacy browser ZIP path may need its *own* memory ceiling; do not describe all native packages as in-memory ZIPs. |
 | Conditional | Alignment, ranked reference search and FTS | Inspect traces and query plans first. New indexes/cache/FTS are not release gates without demonstrated benefit. |

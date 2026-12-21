@@ -22,6 +22,7 @@ import { AttachmentCard } from "./AttachmentCard";
 import { safeAttachmentHref } from "../lib/attachment-presentation";
 import { CommentBody } from "./CommentBody";
 import { commentComposerSource } from "../lib/comment-submission-client";
+import { canCloseCommonComment, commonCommentCanFinish } from "../lib/process-plan-comment-draft-guard";
 import { CommentComposer, CommentSubmissionRecovery } from "./CommentComposer";
 import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
 import { DialogCloseIcon } from "./DialogCloseIcon";
@@ -50,6 +51,7 @@ type DeleteRequest =
 type RecipeDetailsState = { step: RunStep; number: number } | null;
 type CommonCommentGroup = { comment: RunStepComment; codes: string[] };
 type RunStepCommentContext = Extract<CreateCommentSubmissionInput["context"], { kind: "run_steps" }>;
+type RefreshSamples = (affectedSampleIds?: readonly string[]) => Promise<void>;
 type JumpButtonGeometry = { baseEligible: boolean; overlapsGrid: boolean };
 
 const JUMP_SCROLL_DOWN_THRESHOLD = 30;
@@ -396,6 +398,7 @@ function CommentList({ comments, onDelete, onDeleteAsset, onChanged }: { comment
 
 function ProcessPlanCommentDialog({
   sourceKey,
+  editorSlot,
   stepName,
   commentContext,
   targets,
@@ -409,6 +412,7 @@ function ProcessPlanCommentDialog({
   onDeleteAsset,
 }: {
   sourceKey: string;
+  editorSlot: (node: HTMLDivElement | null) => void;
   stepName: string;
   commentContext: "process-plan" | "metrology";
   targets: RunStepCommentContext["targets"];
@@ -416,7 +420,7 @@ function ProcessPlanCommentDialog({
   recovery: CommentSubmission[];
   readOnly: boolean;
   onClose: () => void;
-  onSubmitted: () => Promise<void>;
+  onSubmitted: RefreshSamples;
   onAttachmentChanged: () => Promise<void>;
   onDelete: (comment: RunStepComment) => void;
   onDeleteAsset: (comment: RunStepComment) => void;
@@ -442,16 +446,7 @@ function ProcessPlanCommentDialog({
         <button ref={closeButtonRef} type="button" className="drawer-close" onClick={onClose} aria-label={`Close ${commentContext} comments`}><DialogCloseIcon /></button>
       </div>
       <div className="process-plan-comment-content">
-        {!readOnly && targets.length > 0 && <CommentComposer
-          label="Add to checked samples"
-          sourceKey={sourceKey}
-          context={{ kind: "run_steps", scope: "common", targets }}
-          onCancel={onClose}
-          onSubmitted={async () => {
-            onClose();
-            await onSubmitted();
-          }}
-        />}
+        {!readOnly && <div className={targets.length ? undefined : "common-comment-no-targets"} ref={editorSlot} />}
         {!readOnly && targets.length === 0 && <p className="muted process-plan-comment-empty-selection">Check one or more samples in the grid to add a common comment.</p>}
         <CommentSubmissionRecovery localSourceKey={!readOnly && targets.length > 0 ? sourceKey : undefined} submissions={recovery} onSubmitted={onSubmitted} />
         <section className="process-plan-comment-history" aria-label={`Existing ${commentContext} comments`}>
@@ -744,7 +739,7 @@ function MetrologyPickerDrawer({ state, onClose, onSaved }: {
   </div>;
 }
 
-export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentChanged = onSaved, readOnly = false }: { columns: RunGridColumn[]; primaryRun: SampleRun; onSaved: (affectedSampleIds?: readonly string[]) => Promise<void>; onAttachmentChanged?: () => Promise<void>; readOnly?: boolean }) {
+export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentChanged = onSaved, readOnly = false }: { columns: RunGridColumn[]; primaryRun: SampleRun; onSaved: RefreshSamples; onAttachmentChanged?: () => Promise<void>; readOnly?: boolean }) {
   const rows = useMemo(() => buildRunGrid(columns), [columns]);
   const currentRow = useMemo(() => findCurrentRunGridRow(rows), [rows]);
   // Use the same first unfinished row as Jump to current. The named shortcut
@@ -772,7 +767,18 @@ export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentC
   );
   const mobileRunGrid = useMobileRunGrid();
   const [selected, setSelected] = useState(() => new Set(columns.filter((column) => column.run).map((column) => column.sample.id)));
-  const [commonCommentRow, setCommonCommentRow] = useState<string | null>(null);
+  // Keep a single mounted editor as the grid crosses the phone breakpoint.
+  // Changing the portal target would also discard files and pending uploads.
+  const [commonEditor, setCommonEditor] = useState<{ row: string; host: HTMLDivElement } | null>(null);
+  const placeCommonEditor = useCallback((slot: HTMLDivElement | null) => {
+    if (!commonEditor) return;
+    if (slot) slot.appendChild(commonEditor.host);
+    else commonEditor.host.remove();
+  }, [commonEditor]);
+  function toggleCommonEditor(row: string) {
+    if (commonEditor && !canCloseCommonComment(commonEditor.host)) return;
+    setCommonEditor(commonEditor?.row === row ? null : { row, host: document.createElement("div") });
+  }
   const [drawer, setDrawer] = useState<DrawerState>(null);
   const [metrologyDrawer, setMetrologyDrawer] = useState<MetrologyDrawerState>(null);
   const [deleteRequest, setDeleteRequest] = useState<DeleteRequest | null>(null);
@@ -1224,7 +1230,7 @@ export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentC
         notes: step.notes || "",
         expectedUpdatedAt: step.updatedAt,
       });
-      await onSaved();
+      await onSaved([column.sample.id]);
     } catch (error) { setError((error as Error).message); }
     finally { setPendingAction(null); }
   }
@@ -1247,7 +1253,7 @@ export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentC
       setPendingAction(null);
     }
     try {
-      await onSaved();
+      await onSaved([column.sample.id]);
     } catch (refreshError) {
       setError((refreshError as Error).message);
     }
@@ -1375,7 +1381,7 @@ export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentC
           const readyCommonGroups = [...commonGroups.values()].filter(({ comment }) => (comment.status ?? "ready") === "ready");
           const commonTargets = entries.filter(({ column }) => selected.has(column.sample.id)).map(({ column, step }) => target(column, step));
           const hasCommonContent = readyCommonGroups.length > 0 || commonRecovery.length > 0;
-          const commonCommentsOpen = commonCommentRow === row.key;
+          const commonCommentsOpen = commonEditor?.row === row.key;
           const eligibleCount = entries.filter(({ column, step }) => selected.has(column.sample.id) && ["pending", "in_progress"].includes(step.status)).length;
           const recipeNumber = rows.slice(0, rowIndex + 1).filter((candidate) => candidate.kind === "template").length;
           const rowLeadStep = row.steps.find((step): step is RunStep => Boolean(step));
@@ -1432,7 +1438,7 @@ export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentC
                   expanded={commonCommentsOpen}
                   disabled={!commonTargets.length && !(mobileRunGrid && hasCommonContent)}
                   context={commonCommentContext}
-                  onClick={() => setCommonCommentRow(commonCommentsOpen ? null : row.key)}
+                  onClick={() => toggleCommonEditor(row.key)}
                 />
               </div>}
               {readOnly && hasCommonContent && <div className="mobile-recipe-comment-action">
@@ -1442,21 +1448,26 @@ export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentC
                   expanded={commonCommentsOpen}
                   disabled={false}
                   context={commonCommentContext}
-                  onClick={() => setCommonCommentRow(commonCommentsOpen ? null : row.key)}
+                  onClick={() => toggleCommonEditor(row.key)}
                 />
               </div>}
+              {!readOnly && commonCommentsOpen && createPortal(<CommentComposer
+                label="Add to checked samples"
+                sourceKey={`common-row:${row.key}`}
+                context={{ kind: "run_steps", scope: "common", targets: commonTargets }}
+                adaptiveToolbarLayout={!mobileRunGrid}
+                onCancel={() => toggleCommonEditor(row.key)}
+                onSubmitted={async affectedSampleIds => {
+                  await onSaved(affectedSampleIds);
+                  if (commonCommentCanFinish(commonEditor.host)) {
+                    setCommonEditor(current => current === commonEditor ? null : current);
+                  }
+                }}
+              />, commonEditor.host)}
               {!mobileRunGrid && <div className="process-plan-comment-inline">
-                {!readOnly && commonCommentsOpen && <CommentComposer
-                  label="Add to checked samples"
-                  sourceKey={`common-row:${row.key}`}
-                  context={{ kind: "run_steps", scope: "common", targets: commonTargets }}
-                  adaptiveToolbarLayout
-                  onCancel={() => setCommonCommentRow(null)}
-                  onSubmitted={async () => {
-                    setCommonCommentRow(null);
-                    await onSaved();
-                  }}
-                />}
+                {!readOnly && commonCommentsOpen && <div ref={placeCommonEditor} />}
+                {!readOnly && commonCommentsOpen && !commonTargets.length &&
+                  <p className="muted">Check a sample to submit this comment.</p>}
                 <CommentSubmissionRecovery localSourceKey={!readOnly && commonCommentsOpen && !mobileRunGrid ? `common-row:${row.key}` : undefined} submissions={commonRecovery} onSubmitted={onSaved} />
                 {readyCommonGroups.length > 0 && <div className="common-comments">
                   <small>Common execution comments</small>
@@ -1474,13 +1485,14 @@ export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentC
               </div>}
               {mobileRunGrid && commonCommentsOpen && <ProcessPlanCommentDialog
                 sourceKey={`common-row:${row.key}`}
+                editorSlot={placeCommonEditor}
                 stepName={stepName}
                 commentContext={commonCommentContext}
                 targets={commonTargets}
                 comments={readyCommonGroups}
                 recovery={commonRecovery}
                 readOnly={readOnly}
-                onClose={() => setCommonCommentRow(null)}
+                onClose={() => toggleCommonEditor(row.key)}
                 onSubmitted={onSaved}
                 onAttachmentChanged={onAttachmentChanged}
                 onDelete={(comment) => { setDeleteError(""); setDeleteRequest({ kind: "comment", comment, common: true }); }}
@@ -1540,7 +1552,7 @@ function StepCell({ column, step, assistantDraft, pendingAction, onDone, onVerif
   assistantDraft?: { label: string; reveal: () => void };
   onDone: () => void; onVerifyMatched: () => void; onVerifyMismatch: (note: string) => Promise<void>;
   commentContext: Extract<CreateCommentSubmissionInput["context"], { kind: "run_steps" }>;
-  onCommentSubmitted: () => Promise<void>;
+  onCommentSubmitted: RefreshSamples;
   onAttachmentChanged: () => Promise<void>;
   onDeleteComment: (comment: RunStepComment) => void; onDeleteCommentAsset: (comment: RunStepComment) => void; onDeleteExecutionAsset: (selector: string | { assetId: string }) => void; onEdit: () => void;
   onAddFabrication: () => void; onAddMetrology: (returnFocusRef: RefObject<HTMLButtonElement | null>) => void; allowAdd: boolean; readOnly: boolean;

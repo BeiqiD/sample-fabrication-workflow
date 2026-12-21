@@ -728,6 +728,8 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); box-sha
 .confirm-dialog blockquote { max-height: 120px; margin: 16px 0; padding: 10px 12px; overflow: auto; border-left: 3px solid var(--danger); color: var(--ink); background: var(--danger-soft); font-size: 12px; white-space: pre-wrap; }
 .confirm-dialog-confirmation { display: grid; gap: 7px; margin: 16px 0 0; color: var(--ink); font-size: 12px; font-weight: 700; }
 .confirm-dialog .error-banner { margin: 12px 0 0; }
+.note-draft-dialog .form-actions { margin-top: 20px; flex-wrap: wrap; }
+.note-draft-dialog .button { flex: 1 1 auto; }
 .run-start-dialog-backdrop { position: fixed; inset: 0; z-index: 58; display: grid; place-items: center; padding: 20px; background: var(--overlay); backdrop-filter: blur(3px); }
 .run-start-dialog { width: min(820px, 100%); max-height: calc(100vh - 40px); padding: 24px; overflow-y: auto; border: 1px solid var(--line); border-radius: 16px; background: var(--paper); box-shadow: 0 20px 70px rgba(20,25,21,.22); }
 .run-start-dialog-heading { display: flex; align-items: start; justify-content: space-between; gap: 18px; }
@@ -745,6 +747,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); box-sha
 .process-plan-comment-history-heading > small { color: var(--muted); font-size: 10px; font-weight: 750; text-transform: uppercase; letter-spacing: .07em; }
 .process-plan-comment-dialog .cell-comment { background: var(--neutral-soft); }
 .process-plan-comment-empty-selection, .process-plan-comment-empty { margin: 0; font-size: 12px; }
+.common-comment-no-targets:not(:has([data-unsent-note], .local-submission-list)) { display: none; }
 .mobile-recipe-comment-action { display: none; }
 .run-start-structure-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .run-start-structure-option { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px 12px; align-content: start; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }

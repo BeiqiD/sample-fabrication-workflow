@@ -25,6 +25,11 @@ page text, project excerpts and sample observations before sending. Bring a
 temporary provider API key or use an administrator-provided connection.
 See [assistant setup, data handling and draft controls](./docs/ASSISTANT_20261216.md).
 
+When leaving a sample or processing view with an unsent note, choose
+**Keep editing** to return to the editor. Save with **Add note** on a sample
+or **Add** on a step. The [draft warning](./docs/NOTE_DRAFTS_20261221.md)
+does not save a copy for later.
+
 | Operation | Effect |
 | --- | --- |
 | Storage defaults | Select destinations for new uploads; existing File locations remain authoritative. |

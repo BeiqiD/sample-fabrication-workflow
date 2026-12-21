@@ -7,6 +7,7 @@ import { shouldAutoFocusPageField } from "../lib/page-load-autofocus";
 import { ConfirmDeleteDialog } from "../components/ConfirmDeleteDialog";
 import { DialogCloseIcon } from "../components/DialogCloseIcon";
 import { MultiSampleRunGrid } from "../components/MultiSampleRunGrid";
+import { useBeforeNoteAction } from "../components/NoteDraftGuard";
 import { ProcessingActionIcon } from "../components/ProcessingActionIcon";
 import { ProcessingReferenceSourceFocus } from "../components/ReferenceSourceFocus";
 import { ReadStatus } from "../components/ReadStatus";
@@ -40,6 +41,7 @@ function processRunStatus(status: ProcessingSampleDetail["runs"][number]["status
 }
 
 export function ProcessingWorkspacePage() {
+  const beforeNoteAction = useBeforeNoteAction();
   const { sampleId = "" } = useParams();
   const directory = useSampleDirectoryReturn("/processing", sampleId);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -588,7 +590,7 @@ export function ProcessingWorkspacePage() {
       label: "Update future plan",
       icon: <ActionIcon name="plan-update" />,
       disabled: runControlsUnavailable,
-      onSelect: () => openTransition("update"),
+      onSelect: beforeNoteAction(() => openTransition("update")),
     };
     if (action === "finish_run") return {
       id: action,
@@ -599,17 +601,17 @@ export function ProcessingWorkspacePage() {
       icon: <ProcessingActionIcon name="done" />,
       danger: unfinishedCurrentSteps.length > 0,
       disabled: runControlsUnavailable,
-      onSelect: () => {
+      onSelect: beforeNoteAction(() => {
         setFinishRunError("");
         setConfirmingRunFinish(true);
-      },
+      }),
     };
     if (action === "reopen_process") return {
       id: action,
       label: "Reopen with updated template",
       icon: <ActionIcon name="plan-update" />,
       disabled: runControlsUnavailable,
-      onSelect: () => openTransition("reopen"),
+      onSelect: beforeNoteAction(() => openTransition("reopen")),
     };
     if (action === "delete_run") return {
       id: action,
@@ -618,10 +620,10 @@ export function ProcessingWorkspacePage() {
       icon: <ActionIcon name="delete" />,
       danger: true,
       disabled: runControlsUnavailable,
-      onSelect: () => {
+      onSelect: beforeNoteAction(() => {
         setDeleteRunError("");
         setConfirmingRunDelete(true);
-      },
+      }),
     };
     return {
       id: action,
@@ -637,14 +639,14 @@ export function ProcessingWorkspacePage() {
       label: processStartLabel,
       icon: <ActionIcon name="process" />,
       disabled: runControlsUnavailable,
-      onSelect: () => openTransition("start"),
+      onSelect: beforeNoteAction(() => openTransition("start")),
     }
     : {
       id: action,
       label: "Start metrology",
       icon: <ActionIcon name="metrology" />,
       disabled: runControlsUnavailable,
-      onSelect: () => setMetrologyPicker(current => current?.source === readKey ? current : { source: readKey }),
+      onSelect: beforeNoteAction(() => setMetrologyPicker(current => current?.source === readKey ? current : { source: readKey })),
     });
 
   return <div ref={workspaceRef} className="page processing-workspace-page sample-page">

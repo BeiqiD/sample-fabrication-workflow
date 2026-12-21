@@ -7,6 +7,7 @@ import { ActionIcon } from "./components/ActionIcon";
 import { NavigationIcon, type NavigationIconName } from "./components/NavigationIcon";
 import { LocalAuthenticationGate, LocalSessionAction } from "./components/LocalAuthenticationGate";
 import { AssistantHost } from "./components/AssistantHost";
+import { NoteDraftGuard } from "./components/NoteDraftGuard";
 import { RouteErrorBoundary } from "./components/RouteErrorBoundary";
 import "./reference-search.css";
 
@@ -118,11 +119,11 @@ export function App() {
             <Route path="/" element={<Navigate to="/processing" replace />} />
             <Route path={REFERENCE_ROUTE_PATTERN} element={<ReferencePage />} />
             <Route path="/processing" element={<ProcessingPage />} />
-            <Route path="/processing/:sampleId" element={<ProcessingWorkspacePage />} />
+            <Route path="/processing/:sampleId" element={<NoteDraftGuard processing><ProcessingWorkspacePage /></NoteDraftGuard>} />
             <Route path="/samples" element={<SamplesPage />} />
             <Route path="/samples/new" element={<NewSamplePage />} />
             <Route path="/samples/:sampleId/timeline" element={<SampleTimelinePage />} />
-            <Route path="/samples/:sampleId" element={<SamplePage />} />
+            <Route path="/samples/:sampleId" element={<NoteDraftGuard><SamplePage /></NoteDraftGuard>} />
             <Route path="/projects" element={<ProjectsPage />} />
             <Route path="/projects/:projectId" element={<ProjectPage />} />
             <Route path="/search" element={<SearchPage />} />
