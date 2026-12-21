@@ -50,6 +50,7 @@ type DeleteRequest =
 type RecipeDetailsState = { step: RunStep; number: number } | null;
 type CommonCommentGroup = { comment: RunStepComment; codes: string[] };
 type RunStepCommentContext = Extract<CreateCommentSubmissionInput["context"], { kind: "run_steps" }>;
+type RefreshSamples = (affectedSampleIds?: readonly string[]) => Promise<void>;
 type JumpButtonGeometry = { baseEligible: boolean; overlapsGrid: boolean };
 
 const JUMP_SCROLL_DOWN_THRESHOLD = 30;
@@ -416,7 +417,7 @@ function ProcessPlanCommentDialog({
   recovery: CommentSubmission[];
   readOnly: boolean;
   onClose: () => void;
-  onSubmitted: () => Promise<void>;
+  onSubmitted: RefreshSamples;
   onAttachmentChanged: () => Promise<void>;
   onDelete: (comment: RunStepComment) => void;
   onDeleteAsset: (comment: RunStepComment) => void;
@@ -447,9 +448,9 @@ function ProcessPlanCommentDialog({
           sourceKey={sourceKey}
           context={{ kind: "run_steps", scope: "common", targets }}
           onCancel={onClose}
-          onSubmitted={async () => {
+          onSubmitted={async affectedSampleIds => {
             onClose();
-            await onSubmitted();
+            await onSubmitted(affectedSampleIds);
           }}
         />}
         {!readOnly && targets.length === 0 && <p className="muted process-plan-comment-empty-selection">Check one or more samples in the grid to add a common comment.</p>}
@@ -744,7 +745,7 @@ function MetrologyPickerDrawer({ state, onClose, onSaved }: {
   </div>;
 }
 
-export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentChanged = onSaved, readOnly = false }: { columns: RunGridColumn[]; primaryRun: SampleRun; onSaved: (affectedSampleIds?: readonly string[]) => Promise<void>; onAttachmentChanged?: () => Promise<void>; readOnly?: boolean }) {
+export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentChanged = onSaved, readOnly = false }: { columns: RunGridColumn[]; primaryRun: SampleRun; onSaved: RefreshSamples; onAttachmentChanged?: () => Promise<void>; readOnly?: boolean }) {
   const rows = useMemo(() => buildRunGrid(columns), [columns]);
   const currentRow = useMemo(() => findCurrentRunGridRow(rows), [rows]);
   // Use the same first unfinished row as Jump to current. The named shortcut
@@ -1224,7 +1225,7 @@ export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentC
         notes: step.notes || "",
         expectedUpdatedAt: step.updatedAt,
       });
-      await onSaved();
+      await onSaved([column.sample.id]);
     } catch (error) { setError((error as Error).message); }
     finally { setPendingAction(null); }
   }
@@ -1247,7 +1248,7 @@ export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentC
       setPendingAction(null);
     }
     try {
-      await onSaved();
+      await onSaved([column.sample.id]);
     } catch (refreshError) {
       setError((refreshError as Error).message);
     }
@@ -1452,9 +1453,9 @@ export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentC
                   context={{ kind: "run_steps", scope: "common", targets: commonTargets }}
                   adaptiveToolbarLayout
                   onCancel={() => setCommonCommentRow(null)}
-                  onSubmitted={async () => {
+                  onSubmitted={async affectedSampleIds => {
                     setCommonCommentRow(null);
-                    await onSaved();
+                    await onSaved(affectedSampleIds);
                   }}
                 />}
                 <CommentSubmissionRecovery localSourceKey={!readOnly && commonCommentsOpen && !mobileRunGrid ? `common-row:${row.key}` : undefined} submissions={commonRecovery} onSubmitted={onSaved} />
@@ -1540,7 +1541,7 @@ function StepCell({ column, step, assistantDraft, pendingAction, onDone, onVerif
   assistantDraft?: { label: string; reveal: () => void };
   onDone: () => void; onVerifyMatched: () => void; onVerifyMismatch: (note: string) => Promise<void>;
   commentContext: Extract<CreateCommentSubmissionInput["context"], { kind: "run_steps" }>;
-  onCommentSubmitted: () => Promise<void>;
+  onCommentSubmitted: RefreshSamples;
   onAttachmentChanged: () => Promise<void>;
   onDeleteComment: (comment: RunStepComment) => void; onDeleteCommentAsset: (comment: RunStepComment) => void; onDeleteExecutionAsset: (selector: string | { assetId: string }) => void; onEdit: () => void;
   onAddFabrication: () => void; onAddMetrology: (returnFocusRef: RefObject<HTMLButtonElement | null>) => void; allowAdd: boolean; readOnly: boolean;

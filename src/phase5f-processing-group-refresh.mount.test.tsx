@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { webcrypto } from "node:crypto";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProcessingSampleDetail, SampleRun } from "../shared/types";
@@ -119,6 +120,89 @@ function confirmThree() {
 function markFirstThreeDone() {
   for (const id of ids.slice(0, 3)) server.set(id, detail(id, 1, "done"));
 }
+
+describe("Processing refresh after a step action or note", () => {
+  const cell = (index: number) => within(document.querySelectorAll<HTMLElement>(".run-grid-row .sample-step-cell")[index]);
+
+  function comments() {
+    vi.stubGlobal("crypto", webcrypto);
+    const create = vi.spyOn(api, "createCommentSubmission").mockImplementation(async input => ({ id: input.id, deduplicated: false }));
+    const finish = vi.spyOn(api, "finalizeCommentSubmission").mockResolvedValue({ ok: true, status: "ready" });
+    return { create, finish };
+  }
+
+  it.each(["Done", "State verified"])("refreshes only the target of %s and preserves the other seven columns", async action => {
+    const update = vi.spyOn(api, "updateRunStep").mockResolvedValue({ ok: true });
+    const verify = vi.spyOn(api, "verifyState").mockResolvedValue({ verification: {
+      id: "check", sampleId: ids[5], afterRunStepId: "step-" + ids[5], previousVerificationId: null,
+      runPlanRevisionId: null, expectedStateHash: null, result: "matched", note: null, status: "valid",
+      actorEmail: null, createdAt: at, coveredRunStepIds: ["step-" + ids[5]],
+    } });
+    const before = await ready();
+    chooseFirstThree();
+    server.set(ids[5], detail(ids[5], 1, "done"));
+    if (action === "State verified") fireEvent.click(cell(5).getByRole("button", { name: /^State / }));
+    fireEvent.click(cell(5).getByRole("button", { name: action }));
+    await waitFor(() => expect(columns()[5]).toBe(server.get(ids[5])));
+    expect(action === "Done" ? update : verify).toHaveBeenCalledExactlyOnceWith(
+      ids[5], "run-" + ids[5], "step-" + ids[5], expect.objectContaining({ expectedUpdatedAt: at }),
+    );
+    expect(action === "Done" ? verify : update).not.toHaveBeenCalled();
+    expect(requests()).toEqual([...ids, ids[5]]);
+    before.forEach((sample, i) => { if (i !== 5) expect(columns()[i]).toBe(sample); });
+  });
+
+  it("saves an unchecked individual note without reading checked columns or replacing another draft", async () => {
+    const { create, finish } = comments();
+    const before = await ready();
+    chooseFirstThree();
+    const other = cell(0).getByRole("textbox", { name: "Individual comment" }) as HTMLTextAreaElement;
+    fireEvent.change(other, { target: { value: "Keep this draft" } });
+    const note = cell(4).getByRole("textbox", { name: "Individual comment" });
+    server.set(ids[4], detail(ids[4], 1));
+    fireEvent.change(note, { target: { value: "单列观察" } });
+    fireEvent.keyDown(note, { key: "Enter", ctrlKey: true });
+    await waitFor(() => expect(columns()[4]).toBe(server.get(ids[4])));
+    expect(create).toHaveBeenCalledOnce();
+    expect(create.mock.calls[0][0]).toMatchObject({
+      body: "单列观察", context: { scope: "individual", targets: [{ sampleId: ids[4] }] },
+    });
+    expect(finish).toHaveBeenCalledExactlyOnceWith(create.mock.calls[0][0].id);
+    expect(requests()).toEqual([...ids, ids[4]]);
+    expect(columns()[0]).toBe(before[0]);
+    expect(other.value).toBe("Keep this draft");
+    expect(other.isConnected).toBe(true);
+  });
+
+  it("refreshes original common note targets after selection changes during finalization", async () => {
+    const { create, finish } = comments();
+    const held = deferred<{ ok: true; status: "ready" }>();
+    finish.mockReturnValue(held.promise);
+    const before = await ready();
+    chooseFirstThree();
+    fireEvent.click(screen.getByRole("button", { name: "Add a comment to checked samples" }));
+    const box = screen.getByRole("textbox", { name: "Add to checked samples" });
+    fireEvent.change(box, { target: { value: "Three owners" } });
+    fireEvent.submit(box.closest("form")!);
+    await waitFor(() => expect(finish).toHaveBeenCalledOnce());
+    for (const i of [0, 5]) fireEvent.click(screen.getByRole("checkbox", { name: ids[i] + " revision 0 " + ids[i].toUpperCase() }));
+    expect(requests()).toEqual(ids);
+    expect(create.mock.calls[0][0].context).toEqual({ kind: "run_steps", scope: "common", targets: originalTargets });
+    for (const id of ids.slice(0, 3)) server.set(id, detail(id, 1));
+    await act(async () => held.resolve({ ok: true, status: "ready" }));
+    expect(requests()).toEqual([...ids, ...ids.slice(0, 3)]);
+    before.forEach((sample, i) => expect(columns()[i]).toBe(i < 3 ? server.get(ids[i]) : sample));
+    expect(create).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a rejected write local without refreshing any sample", async () => {
+    vi.spyOn(api, "updateRunStep").mockRejectedValue(new Error("Step changed elsewhere"));
+    await ready();
+    fireEvent.click(cell(4).getByRole("button", { name: "Done" }));
+    await screen.findByText("Step changed elsewhere");
+    expect(requests()).toEqual(ids);
+  });
+});
 
 describe("Processing grouped confirmation through the actual grid and page", () => {
   it("reads exactly the three accepted original owners and retains all five other sample references", async () => {

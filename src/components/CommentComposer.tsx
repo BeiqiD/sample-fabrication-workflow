@@ -25,7 +25,7 @@ interface CommentComposerProps {
   assistantDraft?: { label: string; reveal?: () => void };
   sourceKey?: string;
   context: CreateCommentSubmissionInput["context"];
-  onSubmitted: () => Promise<void>;
+  onSubmitted: (affectedSampleIds?: readonly string[]) => Promise<void>;
   onCancel?: () => void;
   submitLabel?: string;
   adaptiveToolbarLayout?: boolean;
@@ -582,12 +582,18 @@ function CommentComposerSession({
     }
   }
 
-  async function finalizeIfComplete(submissionId: string) {
+  async function finalizeIfComplete(submissionId: string, submitted?: AcceptedCommentSubmissionInput["context"]) {
     if (!isCurrentSession() || discardedSubmissions.current.has(submissionId)) return false;
     try {
       await api.finalizeCommentSubmission(submissionId);
       if (!isCurrentSession() || discardedSubmissions.current.has(submissionId)) return false;
-      await onSubmitted();
+      // A shared row can have different checked samples by the time uploads
+      // finish. Only the accepted submission can identify the affected samples.
+      if (submitted?.kind === "run_steps") {
+        await onSubmitted([...new Set(submitted.targets.map(target => target.sampleId))]);
+      } else {
+        await onSubmitted();
+      }
       if (!isCurrentSession()) return false;
       finishCommentSubmission(submissionId);
       if (isCurrentSession()) setSubmissions((current) => current.filter((submission) => submission.id !== submissionId));
@@ -622,7 +628,7 @@ function CommentComposerSession({
         }
       }));
       if (queueController.signal.aborted) return;
-      if (results.every(Boolean)) await finalizeIfComplete(local.id);
+      if (results.every(Boolean)) await finalizeIfComplete(local.id, input.context);
       else updateSubmission(local.id, (submission) => ({ ...submission, status: "failed", error: "Upload incomplete" }));
     } catch (error) {
       updateSubmission(local.id, (submission) => ({
@@ -807,7 +813,7 @@ function CommentComposerSession({
       if (await commentUploadQueue.run(
         () => uploadItem(submissionId, retry, queueController.signal),
         queueController.signal,
-      )) await finalizeIfComplete(submissionId);
+      )) await finalizeIfComplete(submissionId, submission.input.context);
     } catch (error) {
       if (!(error instanceof DOMException && error.name === "AbortError")) updateUploadItem(submissionId, itemId, (current) => ({ ...current, error: (error as Error).message }));
     } finally {
