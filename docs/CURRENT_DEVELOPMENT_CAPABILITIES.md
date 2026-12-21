@@ -1,5 +1,10 @@
 # Current development capabilities
 
+**2026-12-21 note handling.** [Sample and processing notes](./NOTE_DRAFTS_20261221.md)
+warn before losing unsent content. Shared comments retain their editor across
+screen sizes. Individual step actions and accepted step comments refresh
+the affected samples, including when checked columns change during a save.
+
 **2026-12-16 assistant checkpoint.** The [opt-in assistant](./ASSISTANT_20261216.md)
 uses reviewed text and a personal or shared API connection on the authenticated
 Worker. The deployment rehearsal checks the preview with synthetic data. The
