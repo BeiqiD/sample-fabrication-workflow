@@ -50,6 +50,13 @@ export function createWorkerApplication() {
   app.route("/", storageConfigurationRoutes);
   app.use("*", fileAuthorityExecutionAdmission);
   app.route("/", platformRoutes);
+  // Availability only. No remote RPC ingress, session tokens or new authority.
+  app.get("/mcp/session", c => {
+    c.header("Cache-Control", "private, no-store");
+    c.header("Cross-Origin-Resource-Policy", "same-origin");
+    return c.json({ available: c.env.AUTH_MODE === "access" && !!c.get("userEmail")
+      && !!c.req.header("x-sfw-expected-subject") && (c.env.MCP_BROWSER_PAIRING ?? "enabled") === "enabled" });
+  });
   app.route("/", assistantRoutes);
   app.route("/", storageSettingsRoutes);
   app.route("/", fileAuthorityRoutes);

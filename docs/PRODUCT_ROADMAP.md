@@ -1,5 +1,12 @@
 # Product goal and roadmap
 
+**2026-12-21 scoped MCP access.** A [local MCP client](./MCP_BROWSER_ACCESS.md)
+can pair with an authenticated browser tab for specific samples and runs.
+Readers, text edits, note additions and status proposals have separate controls.
+The tab owns approval and verifies saves. Next, check a real signed-in browser
+with synthetic records. Remote OAuth clients and project or template editing
+remain separate work.
+
 **2026-12-21 notes and processing.** Sample and step notes now warn before
 navigation or actions that would discard drafts. Shared notes survive the
 phone layout change. In the [eight-sample check](./NOTE_DRAFTS_20261221.md),

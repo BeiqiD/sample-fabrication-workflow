@@ -22,6 +22,7 @@ const ProjectPage = lazy(() => import("./pages/ProjectPage").then((module) => ({
 const TemplatesPage = lazy(() => import("./pages/TemplatesPage").then((module) => ({ default: module.TemplatesPage })));
 const SettingsLayout = lazy(() => import("./components/SettingsLayout").then((module) => ({ default: module.SettingsLayout })));
 const SettingsPage = lazy(() => import("./pages/SettingsPage").then((module) => ({ default: module.SettingsPage })));
+const McpPage = lazy(() => import("./pages/McpPage").then(module => ({ default: module.McpPage })));
 const WorkbookImportPage = lazy(() => import("./pages/WorkbookImportPage").then((module) => ({ default: module.WorkbookImportPage })));
 const ExportPage = lazy(() => import("./pages/ExportPage").then((module) => ({ default: module.ExportPage })));
 const ResearchPackagesPage = lazy(() => import("./pages/ResearchPackagesPage").then((module) => ({ default: module.ResearchPackagesPage })));
@@ -133,6 +134,7 @@ export function App() {
             <Route path="/imports/fabublox" element={<LegacyWorkbookImportRedirect />} />
             <Route element={<SettingsLayout />}>
             <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/settings/mcp" element={<McpPage />} />
             <Route path="/settings/import-workbook" element={<WorkbookImportPage />} />
             <Route path="/export" element={<ExportPage />} />
             <Route path="/settings/data" element={<ResearchPackagesPage />} />

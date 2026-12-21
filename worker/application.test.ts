@@ -80,6 +80,26 @@ const implementations = [
 ] as const;
 
 describe.each(implementations)("%s authority and platform boundaries", (_name, createFetch) => {
+  it("checks the signed-in browser for MCP pairing without issuing credentials", async () => {
+    const { env, unexpected } = unavailableDatabase();
+    const serve = createFetch(), signed = await access(env);
+    const check = (headers: HeadersInit, bindings: Env = signed.env) =>
+      request(serve, bindings, "/mcp/session", "GET", undefined, headers);
+    expect((await check({})).status).toBe(403);
+    expect(await (await check(signed.headers)).json()).toEqual({ available: false });
+    const identity = await request(serve, signed.env, "/identity", "GET", undefined, signed.headers);
+    const { subject } = await identity.json() as { subject: string };
+    const headers = { ...signed.headers, "x-sfw-expected-subject": subject };
+    const ok = await check(headers);
+    expect(ok.headers.get("cache-control")).toContain("no-store");
+    expect(await ok.json()).toEqual({ available: true });
+    expect(await (await check(headers, { ...signed.env, MCP_BROWSER_PAIRING: "disabled" })).json()).toEqual({ available: false });
+    expect((await check({ ...headers, "x-sfw-expected-subject": "0".repeat(64) })).status).toBe(409);
+    expect(await (await check({}, { ...env, AUTH_MODE: "disabled" })).json()).toEqual({ available: false });
+    expect(unexpected).not.toHaveBeenCalled();
+    expect(providerIO).not.toHaveBeenCalled();
+  });
+
   it("checks an assistant caller and its expected identity before using a key", async () => {
     const { env, unexpected } = unavailableDatabase();
     const serve = createFetch();

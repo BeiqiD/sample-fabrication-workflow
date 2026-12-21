@@ -50,6 +50,10 @@ export function SettingsPage() {
       </section>
     </div>
 
+    {!localSession && <section className="settings-personal-note" aria-labelledby="settings-mcp-title">
+      <h2 id="settings-mcp-title"><Link to={settingsDestinations.mcp.to}>{settingsDestinations.mcp.label} <span aria-hidden="true">→</span></Link></h2>
+      <p>{settingsDestinations.mcp.description}</p>
+    </section>}
     <section className="settings-personal-note" aria-labelledby="settings-personal-title">
       <h2 id="settings-personal-title">{localSession ? "Appearance and session" : "Appearance"}</h2>
       <p>Use the theme control in the top bar to change this browser’s appearance.
