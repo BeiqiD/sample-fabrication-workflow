@@ -446,7 +446,7 @@ function ProcessPlanCommentDialog({
         <button ref={closeButtonRef} type="button" className="drawer-close" onClick={onClose} aria-label={`Close ${commentContext} comments`}><DialogCloseIcon /></button>
       </div>
       <div className="process-plan-comment-content">
-        {!readOnly && <div hidden={!targets.length} ref={editorSlot} />}
+        {!readOnly && <div className={targets.length ? undefined : "common-comment-no-targets"} ref={editorSlot} />}
         {!readOnly && targets.length === 0 && <p className="muted process-plan-comment-empty-selection">Check one or more samples in the grid to add a common comment.</p>}
         <CommentSubmissionRecovery localSourceKey={!readOnly && targets.length > 0 ? sourceKey : undefined} submissions={recovery} onSubmitted={onSubmitted} />
         <section className="process-plan-comment-history" aria-label={`Existing ${commentContext} comments`}>

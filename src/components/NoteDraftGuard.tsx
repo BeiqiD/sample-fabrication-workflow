@@ -6,6 +6,14 @@ import { useModalDialog } from "../lib/use-modal-dialog";
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
 const NoteFields = createContext<Set<Field> | null>(null);
+type OpenDialog = () => void;
+const BeforeNoteAction = createContext<(open: OpenDialog) => OpenDialog>(open => open);
+
+// Some actions replace the editors without a route change. Guard opening
+// their existing dialogs, before any mutation or post-save navigation.
+export function useBeforeNoteAction() {
+  return useContext(BeforeNoteAction);
+}
 
 function warnOnUnload(event: BeforeUnloadEvent) {
   event.preventDefault();
@@ -30,6 +38,11 @@ export function useNoteDraft(field: RefObject<Field | null>, dirty: boolean) {
 
 export function NoteDraftGuard({ children, processing = false }: { children: ReactNode; processing?: boolean }) {
   const [fields] = useState(() => new Set<Field>());
+  const [pendingAction, setPendingAction] = useState<OpenDialog | null>(null);
+  const beforeAction = useCallback((open: OpenDialog) => () => {
+    if (fields.size) setPendingAction(() => open);
+    else open();
+  }, [fields]);
   const shouldBlock = useCallback<BlockerFunction>(({ currentLocation, nextLocation }) => {
     if (!fields.size) return false;
     if (currentLocation.pathname !== nextLocation.pathname) return true;
@@ -43,26 +56,37 @@ export function NoteDraftGuard({ children, processing = false }: { children: Rea
   const blocker = useBlocker(shouldBlock);
   const resume = useRef<Field | null>(null);
   useEffect(() => {
-    if (blocker.state !== "unblocked") return;
+    if (blocker.state !== "unblocked" || pendingAction) return;
     const field = resume.current;
     resume.current = null;
     if (!field?.isConnected || !fields.has(field) || field.disabled || field.closest("[inert]")) return;
     field.focus({ preventScroll: true });
     field.scrollIntoView?.({ block: "center", inline: "nearest" });
-  }, [blocker.state, fields]);
+  }, [blocker.state, fields, pendingAction]);
   return <NoteFields.Provider value={fields}>
-    {children}
-    {blocker.state === "blocked" && <LeaveNotesDialog
+    <BeforeNoteAction.Provider value={beforeAction}>{children}</BeforeNoteAction.Provider>
+    {(blocker.state === "blocked" || pendingAction) && <LeaveNotesDialog
+      leaving={blocker.state === "blocked"}
+      preparing={[...fields].some(field => field.disabled)}
       onStay={() => {
         resume.current = [...fields].at(-1) ?? null;
-        blocker.reset();
+        setPendingAction(null);
+        if (blocker.state === "blocked") blocker.reset();
       }}
-      onLeave={blocker.proceed}
+      onDiscard={() => {
+        setPendingAction(null);
+        if (blocker.state === "blocked") return blocker.proceed();
+        // A body and a half-entered link can belong to the same composer.
+        for (const form of new Set([...fields].map(field => field.form))) form?.reset();
+        pendingAction?.();
+      }}
     />}
   </NoteFields.Provider>;
 }
 
-function LeaveNotesDialog({ onStay, onLeave }: { onStay: () => void; onLeave: () => void }) {
+function LeaveNotesDialog({ leaving, preparing, onStay, onDiscard }: {
+  leaving: boolean; preparing: boolean; onStay: () => void; onDiscard: () => void;
+}) {
   const id = useId();
   const dialogRef = useRef<HTMLElement>(null);
   const stay = useRef<HTMLButtonElement>(null);
@@ -71,11 +95,15 @@ function LeaveNotesDialog({ onStay, onLeave }: { onStay: () => void; onLeave: ()
     onMouseDown={event => { if (event.target === event.currentTarget) onStay(); }}>
     <section ref={dialogRef} className="confirm-dialog note-draft-dialog" role="alertdialog"
       aria-modal="true" aria-labelledby={id} aria-describedby={id + "-description"}>
-      <h2 id={id}>Leave with unsaved notes?</h2>
-      <p id={id + "-description"}>Leaving will discard unsent text, links and attachments in this view.</p>
+      <h2 id={id}>{preparing ? "Preparing a note" : leaving ? "Leave with unsaved notes?" : "Discard unsaved notes?"}</h2>
+      <p id={id + "-description"}>{preparing
+        ? "Wait for note preparation to finish, then try again."
+        : (leaving ? "Leaving" : "Continuing") + " will discard unsent text, links and attachments in this view."}</p>
       <div className="form-actions">
         <button type="button" className="button" ref={stay} onClick={onStay}>Keep editing</button>
-        <button type="button" className="button danger" onClick={onLeave}>Discard and leave</button>
+        {!preparing && <button type="button" className="button danger" onClick={onDiscard}>
+          {leaving ? "Discard and leave" : "Discard and continue"}
+        </button>}
       </div>
     </section>
   </div>, document.body);

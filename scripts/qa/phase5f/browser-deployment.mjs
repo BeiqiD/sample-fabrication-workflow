@@ -139,6 +139,17 @@ async function checkAssistantPreview(page, report) {
   assert.equal(await key.inputValue(), "");
   assert.equal(await dialog.getByLabel("Message the assistant").inputValue(), "");
   await dialog.getByRole("button", { name: "Close and clear assistant" }).click();
+  const before = report.edge.requests.length;
+  await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Samples", exact: true }).click();
+  const warning = page.getByRole("alertdialog", { name: "Leave with unsaved notes?" });
+  const keep = warning.getByRole("button", { name: "Keep editing" });
+  await keep.waitFor();
+  assert(await keep.evaluate(button => document.activeElement === button));
+  await page.keyboard.press("Escape");
+  await warning.waitFor({ state: "detached" });
+  await page.waitForFunction(field => document.activeElement === field, await note.elementHandle());
+  assert.equal(await note.inputValue(), "Unsaved private draft");
+  assert(report.edge.requests.slice(before).every(request => request.method === "GET"));
   await note.fill("");
   assert.deepEqual(requests().map(r => [r.method, r.status]), [["GET", 200], ["GET", 200]]);
 }

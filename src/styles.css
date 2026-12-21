@@ -747,6 +747,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); box-sha
 .process-plan-comment-history-heading > small { color: var(--muted); font-size: 10px; font-weight: 750; text-transform: uppercase; letter-spacing: .07em; }
 .process-plan-comment-dialog .cell-comment { background: var(--neutral-soft); }
 .process-plan-comment-empty-selection, .process-plan-comment-empty { margin: 0; font-size: 12px; }
+.common-comment-no-targets:not(:has([data-unsent-note], .local-submission-list)) { display: none; }
 .mobile-recipe-comment-action { display: none; }
 .run-start-structure-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .run-start-structure-option { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px 12px; align-content: start; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }

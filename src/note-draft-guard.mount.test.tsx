@@ -4,15 +4,22 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { createMemoryRouter, Link, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CommentComposer } from "./components/CommentComposer";
-import { NoteDraftGuard } from "./components/NoteDraftGuard";
+import { NoteDraftGuard, useBeforeNoteAction } from "./components/NoteDraftGuard";
 import { api } from "./lib/api";
+import * as comments from "./lib/comment-submission-client";
 
 const at = "2026-12-21T10:00:00Z";
 const refresh = vi.fn(async () => {});
 const network = vi.fn<typeof fetch>();
+const openConfirmation = vi.fn();
+function RunAction() {
+  const beforeNoteAction = useBeforeNoteAction();
+  return <button onClick={beforeNoteAction(openConfirmation)}>Finish run</button>;
+}
 function mount(processing = false) {
   const editors = <NoteDraftGuard processing={processing}>
     <Link to="/samples">Directory</Link>
+    <RunAction />
     {processing ? ["a", "b"].map(id => <CommentComposer key={id} label={"Note " + id} onSubmitted={refresh}
       context={{ kind: "run_steps", scope: "individual",
         targets: [{ sampleId: id, runId: "run-" + id, stepId: "step-" + id, expectedUpdatedAt: at }] }} />)
@@ -40,6 +47,7 @@ beforeEach(() => {
     provider: "switchdrive", available: true, authentication: "service_binding", message: "Ready",
   });
   refresh.mockClear();
+  openConfirmation.mockClear();
 });
 afterEach(() => {
   cleanup();
@@ -127,6 +135,71 @@ describe("Leaving an unsent sample or processing note", () => {
     expect(unloadBlocked()).toBe(true);
     fireEvent.click(button("Remove draft attachment: result.txt"));
     expect(unloadBlocked()).toBe(false);
+  });
+
+  it("asks before a local action and only clears unsent fields on explicit discard", async () => {
+    mount(true);
+    const a = field(), b = field("b");
+    type(a, "Private"); type(b, "Unsent");
+    fireEvent.click(within(b.form!).getByRole("button", { name: "Add attachment" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Add attachment link" }));
+    const link = screen.getByLabelText("URL") as HTMLInputElement;
+    type(link, "https://example.invalid/note");
+    fireEvent.click(button("Finish run"));
+    expect(document.activeElement).toBe(button("Keep editing"));
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(document.activeElement).toBe(link));
+    expect([a.value, b.value, link.value]).toEqual(["Private", "Unsent", "https://example.invalid/note"]);
+    expect(openConfirmation).not.toHaveBeenCalled();
+    fireEvent.click(button("Finish run"));
+    fireEvent.click(button("Discard and continue"));
+    expect(openConfirmation).toHaveBeenCalledOnce();
+    expect([a.value, b.value, link.isConnected]).toEqual(["", "", false]);
+    expect(unloadBlocked()).toBe(false);
+    expect(refresh).not.toHaveBeenCalled();
+    fireEvent.click(button("Finish run"));
+    expect(openConfirmation).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    leave();
+    await screen.findByText("Sample directory");
+  });
+
+  it("does not allow a local discard during preparation or drop a failed draft", async () => {
+    let interrupt!: (error: Error) => void;
+    const preparation = new Promise<never>((_, reject) => { interrupt = reject; });
+    vi.spyOn(comments, "prepareDurableCommentSubmission").mockReturnValue(preparation);
+    mount();
+    const note = field();
+    type(note, "Keep during preparation");
+    fireEvent.click(button("Add"));
+    await waitFor(() => expect(note.disabled).toBe(true));
+    fireEvent.click(button("Finish run"));
+    expect(screen.getByRole("alertdialog", { name: "Preparing a note" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Discard/ })).toBeNull();
+    fireEvent.click(button("Keep editing"));
+    interrupt(new Error("Preparation interrupted"));
+    await screen.findByText("Preparation interrupted");
+    expect(note.value).toBe("Keep during preparation");
+    expect(unloadBlocked()).toBe(true);
+    expect(openConfirmation).not.toHaveBeenCalled();
+  });
+
+  it("leaves an existing recovery request intact when discarding the next note", async () => {
+    vi.spyOn(api, "createCommentSubmission").mockRejectedValue(new Error("Could not reach server"));
+    mount();
+    const note = field();
+    type(note, "Previously submitted");
+    fireEvent.click(button("Add"));
+    await screen.findByText("Could not reach server");
+    expect(unloadBlocked()).toBe(false);
+    type(note, "Unsubmitted text");
+    fireEvent.click(button("Finish run"));
+    fireEvent.click(button("Discard and continue"));
+    expect(openConfirmation).toHaveBeenCalledOnce();
+    expect(note.value).toBe("");
+    expect(screen.getByText("Previously submitted")).toBeTruthy();
+    expect(comments.savedCommentSubmissions("sample:a").map(input => input.body)).toEqual(["Previously submitted"]);
+    expect(api.createCommentSubmission).toHaveBeenCalledOnce();
   });
 
   it("releases the submitted cell only, leaving the other draft protected", async () => {

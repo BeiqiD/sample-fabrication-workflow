@@ -780,6 +780,11 @@ function CommentComposerSession({
       input,
     };
     setSubmissions((current) => [local, ...current]);
+    clearDraft();
+    void startSubmission(input, local);
+  }
+
+  function clearDraft() {
     for (const image of images) URL.revokeObjectURL(image.previewUrl);
     setBody("");
     setImages([]);
@@ -788,7 +793,6 @@ function CommentComposerSession({
     setRejected([]);
     setToolbarExpanded(false);
     requestAnimationFrame(resizeTextarea);
-    void startSubmission(input, local);
   }
 
   async function retryItem(submissionId: string, itemId: string, selected?: File) {
@@ -905,6 +909,14 @@ function CommentComposerSession({
       void insertAsCommentImages([...event.dataTransfer.files]);
     }}
     onSubmit={(event) => { void submit(event); }}
+    onReset={(event) => {
+      event.preventDefault();
+      if (preparing) return;
+      clearDraft();
+      setShowLinkForm(false);
+      setShowAttachmentMenu(false);
+      setDraftError("");
+    }}
     onClickCapture={(event) => { if (preparing) { event.preventDefault(); event.stopPropagation(); } }}
     onBlur={(event) => {
       if (!adaptiveToolbarLayout) return;
