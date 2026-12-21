@@ -24,6 +24,8 @@ export interface Env {
   ASSISTANT_MODEL?: string;
   ASSISTANT_ALLOWED_EMAILS?: string;
   ASSISTANT_PERSONAL_KEYS?: string;
+  /** Optional installation switch for pairing a signed-in browser with local MCP. */
+  MCP_BROWSER_PAIRING?: string;
   STORAGE_CREDENTIAL_KEYRING?: string;
   /** Protected runtime Secret for application-owned, purpose-separated keys. */
   INSTALLATION_SECRET_SEED?: string;

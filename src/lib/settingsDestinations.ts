@@ -1,4 +1,5 @@
 export const settingsDestinations = {
+  mcp: { to: "/settings/mcp", label: "MCP access", description: "Connect a local AI client to selected samples and runs for a limited time." },
   research: { to: "/settings/data", label: "Research packages & reports", description: "Export selected Samples or Projects as a native package or offline report, import a native package, and review saved package work." },
   archive: { to: "/export", label: "Content archive", description: "Build a ZIP in this browser. Leaving its page cancels an active export and releases any prepared download." },
   workbook: { to: "/settings/import-workbook", label: "Workbook import", description: "Bring an existing FabuBlox process into Templates, then work with its steps and runs in the web workspace." },

@@ -65,6 +65,8 @@ describe("Settings organization in the actual App router", () => {
     expect(within(primary).getByRole("link", { name: "Templates" })).toBeTruthy();
     expect(within(primary).queryByRole("link", { name: /export|archive/i })).toBeNull();
     expect(within(settingsNavigation()).getByRole("link", { name: "Workbook import" }).getAttribute("href")).toBe("/settings/import-workbook");
+    expect(within(settingsNavigation()).getByRole("link", { name: "MCP access" }).getAttribute("href")).toBe("/settings/mcp");
+    expect(screen.getByRole("heading", { name: "MCP access" }).querySelector("a")?.getAttribute("href")).toBe("/settings/mcp");
     expect(screen.getByRole("heading", { name: "Workbook import" }).querySelector("a")?.getAttribute("href")).toBe("/settings/import-workbook");
     expect(within(settingsNavigation()).getByRole("link", { name: "Research packages & reports" }).getAttribute("href")).toBe("/settings/data");
     expect(screen.getByRole("heading", { name: "Research packages & reports" }).querySelector("a")?.getAttribute("href")).toBe("/settings/data");
@@ -75,6 +77,7 @@ describe("Settings organization in the actual App router", () => {
   });
 
   it.each([
+    ["/settings/mcp", "MCP access"],
     ["/export", "Content archive"],
     ["/settings/data", "Research data fixture"],
     ["/settings/import-workbook", "Workbook import"],

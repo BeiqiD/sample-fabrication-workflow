@@ -25,6 +25,11 @@ page text, project excerpts and sample observations before sending. Bring a
 temporary provider API key or use an administrator-provided connection.
 See [assistant setup, data handling and draft controls](./docs/ASSISTANT_20261216.md).
 
+To let a local MCP client work with selected records, open **Settings → MCP access**
+on the signed-in Worker. Choose the samples or individual runs and set permissions
+for each. Changes require browser approval by default. See the
+[Codex setup, permissions and revocation guide](./docs/MCP_BROWSER_ACCESS.md).
+
 When leaving a sample or processing view with an unsent note, choose
 **Keep editing** to return to the editor. Save with **Add note** on a sample
 or **Add** on a step. The [draft warning](./docs/NOTE_DRAFTS_20261221.md)

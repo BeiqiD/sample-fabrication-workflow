@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { advancedSettingsDestinations, settingsDestinations, settingsGroups } from "../lib/settingsDestinations";
 import { ActionIcon } from "./ActionIcon";
+import { usesLocalAuthentication } from "../lib/authentication-client";
 import "../settings.css";
 
 export function SettingsLayout() {
@@ -62,6 +63,11 @@ export function SettingsLayout() {
             {!advancedExpanded && activeAdvanced && <Link to={activeAdvanced.to} aria-current="page" onClick={closeAfterNavigation}>{activeAdvanced.label}</Link>}
           </div>}
           </section>)}
+          {!usesLocalAuthentication() && <section className="settings-navigation-group" aria-label="Personal tools">
+            <h2>Personal tools</h2>
+            <Link to={settingsDestinations.mcp.to} onClick={closeAfterNavigation}
+              aria-current={path === settingsDestinations.mcp.to ? "page" : undefined}>{settingsDestinations.mcp.label}</Link>
+          </section>}
         </div>
         </div>
       </nav>

@@ -1,5 +1,11 @@
 # Current development capabilities
 
+**2026-12-21 browser pairing.** [MCP access](./MCP_BROWSER_ACCESS.md) connects
+a local stdio client to a short-lived signed-in tab. Users can approve changes,
+permit limited automatic text input and revoke access. The local client and
+browser require the same computer. The hosted login and third-party client
+experience still need a user trial.
+
 **2026-12-21 note handling.** [Sample and processing notes](./NOTE_DRAFTS_20261221.md)
 warn before losing unsent content. Shared comments retain their editor across
 screen sizes. Individual step actions and accepted step comments refresh
