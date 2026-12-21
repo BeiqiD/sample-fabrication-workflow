@@ -66,6 +66,19 @@ async function syntheticDrawingFixture(initialName = "Substrate Stack", duplicat
   return new File([await zip.generateAsync({ type: "uint8array" })], "synthetic.xlsx", { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
 }
 
+describe("Choosing a workbook", () => {
+  it("offers a next step when a file named .xlsx cannot be opened", async () => {
+    const invalid = new File(["unreadable"], "draft.xlsx");
+    await expect(parseFabuBloxWorkbook(invalid)).rejects.toThrow("Choose an unencrypted .xlsx file");
+  });
+
+  it("identifies a readable archive without an Excel workbook", async () => {
+    const archive = new JSZip().file("readme.txt", "ordinary archive");
+    const invalid = new File([await archive.generateAsync({ type: "uint8array" })], "draft.xlsx");
+    await expect(parseFabuBloxWorkbook(invalid)).rejects.toThrow("Choose a fresh .xlsx export from FabuBlox");
+  });
+});
+
 describe("OOXML drawing relationships", () => {
   it("supports twoCellAnchor and does not trust media filename order", async () => {
     const preview = await parseFabuBloxWorkbook(await syntheticDrawingFixture());

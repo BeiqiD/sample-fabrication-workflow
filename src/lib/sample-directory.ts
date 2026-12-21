@@ -20,8 +20,8 @@ export const SAMPLE_DIRECTORY_SORT_OPTIONS: ReadonlyArray<{ value: SampleDirecto
   { value: "updated-asc", label: "Updated · oldest first" },
   { value: "created-desc", label: "Created · newest first" },
   { value: "created-asc", label: "Created · oldest first" },
-  { value: "code-asc", label: "Sample ID · A–Z" },
-  { value: "code-desc", label: "Sample ID · Z–A" },
+  { value: "code-asc", label: "Sample code · A–Z" },
+  { value: "code-desc", label: "Sample code · Z–A" },
 ];
 
 export function defaultSampleDirectorySort(hasQuery: boolean): SampleDirectorySort {
@@ -91,8 +91,14 @@ export function clearSampleDirectorySetting(searchParams: URLSearchParams, key: 
   return next;
 }
 
-export function clearAllSampleDirectorySettings(searchParams: URLSearchParams) {
+export function clearSampleDirectoryFilters(searchParams: URLSearchParams) {
   const next = new URLSearchParams(searchParams);
-  for (const key of ["status", "location", "parent", "process", "sort", "page"]) next.delete(key);
+  for (const key of ["status", "location", "parent", "process", "page"]) next.delete(key);
+  return next;
+}
+
+export function clearAllSampleDirectorySettings(searchParams: URLSearchParams) {
+  const next = clearSampleDirectoryFilters(searchParams);
+  next.delete("sort");
   return next;
 }

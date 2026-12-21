@@ -1,11 +1,18 @@
-import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import type { PaginationMeta, SampleListFacets, SampleRun, SampleSummary } from "../../shared/types";
 import { EmptyState } from "../components/EmptyState";
+import { ActionIcon } from "../components/ActionIcon";
+import { PageHeading } from "../components/PageHeading";
+import { SearchField } from "../components/SearchField";
 import { PaginationControls } from "../components/PaginationControls";
+import { ReadStatus } from "../components/ReadStatus";
 import { SampleStateThumbnail } from "../components/SampleStateThumbnail";
 import { api } from "../lib/api";
+import { useSampleDirectorySearch } from "../lib/use-sample-directory-search";
+import { useSampleDirectoryLinks } from "../lib/sample-directory-navigation";
 import { pageFromSearchParam, setPageParam } from "../lib/pagination";
+import { preferredScrollBehavior } from "../lib/preferred-scroll-behavior";
 
 type ProcessingFilter = "active" | "complete" | "cancelled" | "all";
 
@@ -16,7 +23,6 @@ const filters: Array<{ value: ProcessingFilter; label: string }> = [
   { value: "all", label: "All" },
 ];
 const EMPTY_PAGINATION: PaginationMeta = { page: 1, pageSize: 50, total: 0, totalPages: 1 };
-const EMPTY_FACETS: SampleListFacets = { active: 0, complete: 0, cancelled: 0, all: 0 };
 
 function isProcessingFilter(value: string | null): value is ProcessingFilter {
   return value === "active" || value === "complete" || value === "cancelled" || value === "all";
@@ -30,38 +36,33 @@ function runStatusLabel(status: SampleRun["status"] | null) {
   return "Active";
 }
 
+function nextActionLabel(sample: Pick<SampleSummary, "latestRunStatus" | "currentStepTitle">) {
+  if (!sample.latestRunStatus) return "Open to start the first process";
+  if (sample.latestRunStatus === "complete") return "View completed results";
+  if (sample.latestRunStatus === "cancelled" || sample.latestRunStatus === "superseded") return "Review history or choose a new process";
+  return sample.currentStepTitle ? `Next · ${sample.currentStepTitle}` : "Review active process";
+}
+
 export function ProcessingPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const { searchParams, setSearchParams, requestedQuery, field, clearSearch } = useSampleDirectorySearch();
   const requestedFilter = searchParams.get("status");
   const filter: ProcessingFilter = isProcessingFilter(requestedFilter) ? requestedFilter : "active";
-  const requestedQuery = searchParams.get("q") ?? "";
   const requestedPage = pageFromSearchParam(searchParams.get("page"));
+  const readKey = JSON.stringify([filter, requestedPage, requestedQuery]);
   const [samples, setSamples] = useState<SampleSummary[]>([]);
-  const [query, setQuery] = useState(requestedQuery);
   const [pagination, setPagination] = useState<PaginationMeta>(EMPTY_PAGINATION);
-  const [counts, setCounts] = useState<SampleListFacets>(EMPTY_FACETS);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    setQuery(requestedQuery);
-  }, [requestedQuery]);
-
-  useEffect(() => {
-    const normalized = query.trim();
-    if (normalized === requestedQuery) return;
-    const timeout = window.setTimeout(() => {
-      const next = new URLSearchParams(searchParams);
-      if (normalized) next.set("q", normalized); else next.delete("q");
-      next.delete("page");
-      setSearchParams(next, { replace: true });
-    }, 180);
-    return () => window.clearTimeout(timeout);
-  }, [query, requestedQuery, searchParams, setSearchParams]);
+  const [counts, setCounts] = useState<SampleListFacets>();
+  const allFilter = useRef<HTMLButtonElement>(null);
+  const [readState, setReadState] = useState({ key: readKey, loading: true, error: "" });
+  const [retry, setRetry] = useState(0);
+  const loading = readState.key !== readKey || readState.loading;
+  const error = readState.key === readKey ? readState.error : "";
+  const hasResults = !loading && !error;
+  const directory = useSampleDirectoryLinks("/processing", hasResults);
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true);
+    setReadState({ key: readKey, loading: true, error: "" });
     api.listSamples({
       query: requestedQuery,
       page: requestedPage,
@@ -70,21 +71,22 @@ export function ProcessingPage() {
       status: filter,
       signal: controller.signal,
     }).then((result) => {
+      if (controller.signal.aborted) return;
       if (requestedPage > result.pagination.totalPages) {
         setSearchParams((current) => setPageParam(current, "page", result.pagination.totalPages), { replace: true });
         return;
       }
       setSamples(result.samples);
       setPagination(result.pagination);
-      setCounts(result.facets ?? EMPTY_FACETS);
-      setError("");
+      setCounts(result.facets);
+      setReadState({ key: readKey, loading: false, error: "" });
     }).catch((error: Error) => {
-      if (error.name !== "AbortError") setError(error.message);
-    }).finally(() => {
-      if (!controller.signal.aborted) setLoading(false);
+      if (!controller.signal.aborted && error.name !== "AbortError") {
+        setReadState({ key: readKey, loading: false, error: error.message });
+      }
     });
     return () => controller.abort();
-  }, [filter, requestedPage, requestedQuery, setSearchParams]);
+  }, [filter, requestedPage, requestedQuery, readKey, retry, setSearchParams]);
 
   function selectFilter(nextFilter: ProcessingFilter) {
     const next = new URLSearchParams(searchParams);
@@ -95,31 +97,68 @@ export function ProcessingPage() {
 
   function changePage(page: number) {
     setSearchParams(setPageParam(searchParams, "page", page));
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0, behavior: preferredScrollBehavior() });
+  }
+
+  const firstSample = hasResults && !samples.length && !requestedQuery && counts?.all === 0;
+  const newSample = <Link className="button primary core-toolbar-action core-toolbar-icon" to="/samples/new" state={directory.origin} aria-label="New sample" title="New sample">
+    <ActionIcon name="plus" /><span className="core-action-label">New sample</span>
+  </Link>;
+
+  function emptyResults() {
+    const title = filter === "active" ? "No active processing" : filter === "all" ? "No process runs"
+      : `No ${filter === "complete" ? "completed" : filter} process runs`;
+    if (firstSample) return <EmptyState title={filter === "active" ? "Start with a sample" : title} actions={newSample}>
+      Create a sample to start a process and track each step.
+    </EmptyState>;
+
+    if (filter !== "all" && counts && counts.all > 0) {
+      const status = filters.find(({ value }) => value === filter)?.label;
+      return <EmptyState title={requestedQuery ? `No matches in ${status}` : title} actions={
+        <button type="button" className="button core-toolbar-action" onClick={() => {
+          selectFilter("all");
+          allFilter.current?.focus();
+        }}>{requestedQuery ? "Show all matches" : "Show all statuses"}</button>
+      }>
+        {requestedQuery
+          ? `${counts.all} ${counts.all === 1 ? "sample matches" : "samples match"} your search across all statuses.`
+          : `${counts.all} ${counts.all === 1 ? "sample is" : "samples are"} available under All.`}
+      </EmptyState>;
+    }
+    return requestedQuery ? <EmptyState title="No matching samples" actions={
+      <button type="button" className="button core-toolbar-action" onClick={clearSearch}>Clear search</button>
+    }>Try a different sample code, name, process template, or location.</EmptyState>
+      : <EmptyState title={title}>Choose another status to inspect other runs.</EmptyState>;
   }
 
   return <div className="page processing-page">
-    <div className="page-heading">
-      <div><p className="eyebrow">Cleanroom workspace</p><h1>Processing</h1><p className="lead">Continue active process runs, or open a completed run for reference.</p></div>
-      <div className="header-actions"><Link className="button primary" to="/samples/new">New sample</Link><Link className="button" to="/samples">All samples</Link></div>
-    </div>
+    <PageHeading title="Processing" description="Start a process, continue a run, or review past results." actions={!firstSample && <>
+      {newSample}
+      <Link className="button core-toolbar-action core-toolbar-icon" to="/samples" aria-label="All samples" title="All samples"><ActionIcon name="open" /><span className="core-action-label">All samples</span></Link>
+    </>} />
     <div className="processing-controls">
-      <div className="segmented-control" aria-label="Filter processing runs">
-        {filters.map(({ value, label }) => <button type="button" className={filter === value ? "selected" : ""} aria-pressed={filter === value} key={value} onClick={() => selectFilter(value)}>{label}<span>{counts[value]}</span></button>)}
+      <div className="segmented-control" role="group" aria-label="Filter processing runs">
+        {filters.map(({ value, label }) => <button type="button" ref={value === "all" ? allFilter : undefined} className={filter === value ? "selected" : ""} aria-pressed={filter === value} key={value} onClick={() => selectFilter(value)}>{label}<span>{hasResults && counts ? counts[value] : "—"}</span></button>)}
       </div>
-      <label className="search-box compact-search"><span>Search</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search processing…" /></label>
+      <SearchField className="compact-search" {...field} placeholder="Search processing…" />
     </div>
-    {error && <p className="error-banner">{error}</p>}
-    {loading ? <p className="muted">Loading…</p> : samples.length ? <div className="processing-list">
-      {samples.map((sample) => <Link to={`/processing/${sample.id}`} className="processing-row" key={sample.id}>
+    <ReadStatus loading={loading} error={error} loadingMessage="Loading processing…" errorTitle="Could not load processing" onRetry={() => setRetry((value) => value + 1)} />
+    <p className="visually-hidden" role="status" aria-atomic="true">
+      {hasResults && (pagination.total === 1 ? "1 sample" : `${pagination.total} samples`)}
+      {hasResults && !pagination.total && filter !== "all" && !!counts?.all && ` · ${counts.all} under All`}
+    </p>
+    {hasResults && (samples.length ? <div className="processing-list">
+      {samples.map((sample) => <Link to={`/processing/${sample.id}`} {...directory.rowProps(sample.id)} className="processing-row" key={sample.id}>
         <SampleStateThumbnail sample={sample} />
-        <div className="processing-sample"><strong className="sample-code">{sample.code}</strong><span>{sample.title}</span><small>{sample.location || "No location"}</small></div>
-        <div className="processing-workflow"><small>Process template</small><strong>{sample.latestWorkflowName ? `${sample.latestWorkflowName}${sample.latestWorkflowVersion != null ? ` · v${sample.latestWorkflowVersion}` : ""}` : "No process run yet"}</strong><span>{sample.currentStepTitle ? `Next · ${sample.currentStepTitle}` : sample.latestRunStatus === "complete" ? "Process run completed" : "Open to start a process run"}</span></div>
-        <div className="processing-row-side"><span className={`run-status run-status-${sample.latestRunStatus || "ready"}`}>{runStatusLabel(sample.latestRunStatus)}</span><time>{new Date(sample.updatedAt).toLocaleDateString()}</time></div>
+        <div className="processing-sample">
+          <strong className="sample-code">{sample.code}</strong>
+          <span className="directory-sample-name" title={sample.title}>{sample.title}</span>
+          <small className="directory-location" title={sample.location || undefined}>{sample.location || "No location"}</small>
+        </div>
+        <div className="processing-workflow"><small>Process template</small><strong>{sample.latestWorkflowName ? `${sample.latestWorkflowName}${sample.latestWorkflowVersion != null ? ` · v${sample.latestWorkflowVersion}` : ""}` : "No process run yet"}</strong><span>{nextActionLabel(sample)}</span></div>
+        <div className="processing-row-side"><span className={`run-status run-status-${sample.latestRunStatus || "ready"}`}>{runStatusLabel(sample.latestRunStatus)}</span><time dateTime={sample.updatedAt}>{new Date(sample.updatedAt).toLocaleDateString()}</time></div>
       </Link>)}
-    </div> : <EmptyState title={requestedQuery ? "No matching process runs" : filter === "active" ? "No active processing" : `No ${filter} process runs`}>
-      {requestedQuery ? "Try another code, name, process template, or location." : filter === "active" ? "Samples without a process run will also appear here when they are marked active." : "Choose another status to inspect other runs."}
-    </EmptyState>}
-    <PaginationControls pagination={pagination} label="Processing pages" disabled={loading} onPageChange={changePage} />
+    </div> : emptyResults())}
+    {hasResults && <PaginationControls pagination={pagination} label="Processing pages" onPageChange={changePage} />}
   </div>;
 }
