@@ -19,6 +19,7 @@ import { attachmentStatusLabel, formatAttachmentBytes } from "../lib/attachment-
 import { useOriginalFileStorageStatus } from "../lib/useManagedStorageStatus";
 import { captureApplicationOwner } from "../lib/authentication-client";
 import { DraftDestination } from "../lib/assistant-draft";
+import { useNoteDraft } from "./NoteDraftGuard";
 
 interface CommentComposerProps {
   label: string;
@@ -321,6 +322,7 @@ function CommentComposerSession({
     ? "Checking file storage connection…"
     : storageResult?.error ?? storage?.message ?? "";
   const hasDraftItems = images.length > 0 || attachments.length > 0 || links.length > 0 || rejected.length > 0;
+  useNoteDraft(textareaRef, Boolean(body.trim()) || hasDraftItems || preparing);
 
   useEffect(() => {
     sessionActive.current = true;
@@ -1149,9 +1151,11 @@ function LinkAttachmentForm({
   const [url, setUrl] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const linkRef = useRef<HTMLInputElement>(null);
+  useNoteDraft(linkRef, Boolean(url.trim() || title.trim() || description.trim()));
 
   return <div className="attachment-link-form">
-    <label>URL<input type="url" required value={url} onChange={(event) => {
+    <label>URL<input ref={linkRef} type="url" required value={url} onChange={(event) => {
       setUrl(event.target.value);
       if (!title) setTitle(inferredLinkTitle(event.target.value));
     }} placeholder="https://…" /></label>
