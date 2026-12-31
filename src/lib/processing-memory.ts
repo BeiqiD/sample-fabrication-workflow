@@ -53,6 +53,10 @@ export function bookmarkPath(view: WorkspaceBookmark) {
   return "/processing/" + primary.id + "?" + query;
 }
 
+export function stepPath(sampleId: string, run: string, step: string) {
+  return "/processing/" + encodeURIComponent(sampleId) + "?" + new URLSearchParams({ run, step });
+}
+
 export function matchesView(view: WorkspaceBookmark, columns: RunGridColumn[]) {
   return view.columns.length === columns.length && view.columns.every(({id, run}, index) =>
     id === columns[index].sample.id && run === (columns[index].run?.id ?? null));

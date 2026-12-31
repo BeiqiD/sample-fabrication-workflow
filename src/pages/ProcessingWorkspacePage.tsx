@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import type { PlanUpdatePreview, ProcessingSampleDetail, RunStartPreview, SampleSummary } from "../../shared/types";
 import { useSampleDirectoryReturn } from "../lib/sample-directory-navigation";
 import { DraftOptions } from "../components/NoteRecovery";
@@ -7,7 +7,7 @@ import { ActionIcon } from "../components/ActionIcon";
 import { shouldAutoFocusPageField } from "../lib/page-load-autofocus";
 import { ConfirmDeleteDialog } from "../components/ConfirmDeleteDialog";
 import { DialogCloseIcon } from "../components/DialogCloseIcon";
-import { MAX_VISIBLE_SAMPLES } from "../lib/processing-memory";
+import { MAX_VISIBLE_SAMPLES, stepPath } from "../lib/processing-memory";
 import { MultiSampleRunGrid } from "../components/MultiSampleRunGrid";
 import { useAfterNoteAction, useBeforeNoteAction } from "../components/NoteDraftGuard";
 import { ProcessingActionIcon } from "../components/ProcessingActionIcon";
@@ -45,6 +45,7 @@ export function ProcessingWorkspacePage() {
   const beforeNoteAction = useBeforeNoteAction();
   const finishNoteAction = useAfterNoteAction();
   const { sampleId = "" } = useParams();
+  const navigate = useNavigate();
   const directory = useSampleDirectoryReturn("/processing", sampleId);
   const [searchParams, setSearchParams] = useSearchParams();
   const additionalKey = searchParams.get("with") || "";
@@ -53,6 +54,7 @@ export function ProcessingWorkspacePage() {
   const requestedStepId = searchParams.get("step") || "";
   const requestedFocus = searchParams.get("focus");
   const requestedAction = searchParams.get("action") || "";
+  const linkedStep = requestedRunId && !requestedAction && !requestedFocus ? requestedStepId || undefined : undefined;
   const resume = useLocation().state?.resumeProcessing === true && !requestedAction && !requestedFocus && !requestedStepId;
   const additionalIds = additionalKey.split(",").map((id) => id.trim()).filter((id, index, ids) => id && id !== sampleId && ids.indexOf(id) === index).slice(0, MAX_VISIBLE_SAMPLES - 1);
   const readKey = JSON.stringify([sampleId, additionalKey]);
@@ -714,7 +716,10 @@ export function ProcessingWorkspacePage() {
       </div>
 
       {selectedRun ? <section className="runs-section">
-        <MultiSampleRunGrid key={`${selectedRun.id}:${samples.map((item) => item.id).join(",")}`} resume={resume} primaryRun={selectedRun} columns={gridColumns} onSaved={refreshSaved} onAttachmentChanged={() => load(true)} readOnly={!selectedRunIsEditable} />
+        <MultiSampleRunGrid key={`${selectedRun.id}:${samples.map((item) => item.id).join(",")}`}
+          resume={resume} requestedStep={linkedStep} primaryRun={selectedRun} columns={gridColumns}
+          openStep={(sample, run, step) => navigate(stepPath(sample, run, step), { state: directory.origin })}
+          onSaved={refreshSaved} onAttachmentChanged={() => load(true)} readOnly={!selectedRunIsEditable} />
         <ProcessingReferenceSourceFocus
           focusValue={requestedFocus}
           sampleId={sampleId}

@@ -18,6 +18,7 @@ import {
 import { runStepIsModified, runStepIsReadOnly } from "../lib/runSteps";
 import { pendingRunStepActionTargets } from "../lib/runGridActions";
 import { locateCell, type StepLocation } from "../lib/processing-memory";
+import { RunReviewTools } from "./RunReviewTools";
 import { useWorkspacePosition } from "./ContinueProcessing";
 import { CommentAttachmentList } from "./CommentAttachmentList";
 import { AttachmentCard } from "./AttachmentCard";
@@ -741,7 +742,17 @@ function MetrologyPickerDrawer({ state, onClose, onSaved }: {
   </div>;
 }
 
-export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentChanged = onSaved, readOnly = false, resume = false }: { resume?: boolean; columns: RunGridColumn[]; primaryRun: SampleRun; onSaved: RefreshSamples; onAttachmentChanged?: () => Promise<void>; readOnly?: boolean }) {
+export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentChanged = onSaved, readOnly = false,
+  resume = false, requestedStep, openStep }: {
+  columns: RunGridColumn[];
+  primaryRun: SampleRun;
+  onSaved: RefreshSamples;
+  onAttachmentChanged?: () => Promise<void>;
+  readOnly?: boolean;
+  resume?: boolean;
+  requestedStep?: string;
+  openStep?: (sampleId: string, runId: string, stepId: string) => void;
+}) {
   const rows = useMemo(() => buildRunGrid(columns), [columns]);
   const currentRow = useMemo(() => findCurrentRunGridRow(rows), [rows]);
   // Use the same first unfinished row as Jump to current. The named shortcut
@@ -768,7 +779,7 @@ export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentC
     [rows],
   );
   const mobileRunGrid = useMobileRunGrid();
-  const [selected, setSelected] = useState(() => new Set(resume ? [] : columns.filter((column) => column.run).map((column) => column.sample.id)));
+  const [selected, setSelected] = useState(() => new Set(resume || requestedStep ? [] : columns.filter((column) => column.run).map((column) => column.sample.id)));
   // Keep a single mounted editor as the grid crosses the phone breakpoint.
   // Changing the portal target would also discard files and pending uploads.
   const [commonEditor, setCommonEditor] = useState<{ row: string; host: HTMLDivElement } | null>(null);
@@ -1062,7 +1073,20 @@ export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentC
     node.scrollTo({ left: Math.max(0, nextColumn * columnWidth), behavior: preferredScrollBehavior() });
   }
 
-  const position = useWorkspacePosition(columns, rows, resume,
+  function revealStep(point: StepLocation) {
+    if (locateCell(columns, rows, point)) {
+      void jumpToCurrent("step", point);
+      return;
+    }
+    // The grid follows the primary plan. A different revision may contain
+    // extra steps that can only be displayed with that sample as primary.
+    const run = columns.find(c => c.sample.id === point.sampleId)?.run;
+    if (openStep && run?.steps.some(s => s.id === point.stepId && s.planStatus === "current")) {
+      openStep(point.sampleId, run.id, point.stepId);
+    } else setError("This step is unavailable in the current plan.");
+  }
+
+  const position = useWorkspacePosition(columns, rows, resume, requestedStep,
     cursor ? { sampleId: columns[cursor.index].sample.id, stepId: cursor.step.id } : null,
     point => void jumpToCurrent("step", point));
 
@@ -1349,6 +1373,7 @@ export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentC
         </div>
       </div> : !readOnly && primaryRun.status === "active" && !currentRow && rows.length > 0 &&
         <p className="current-run-step" role="status">No unfinished steps in this view.{primaryRun.runKind === "process" && " Use Run actions to finish the run."}</p>}
+      <RunReviewTools columns={columns} reveal={revealStep} />
       <div className="run-grid-navigation-row">
         <details className="processing-grid-guidance"><summary>{primaryRun.runKind === "metrology" ? "Record and batch help" : "Plan and batch help"}</summary><div><p>{primaryRun.runKind === "metrology" ? "A standalone result record; it does not change the sample structure." : primaryRun.status === "active" ? "Plan on the left; actual execution stays in each sample column." : `${primaryRun.status} run · preserved in the sample chain`}</p><p>Common actions use checked samples</p>{cursor && <p>Write note opens the individual comment for the named sample. Press Ctrl or ⌘ + Enter to add it. Enter alone starts a new line.</p>}</div></details>
         <div className="mobile-jump-dock">{mobileRunGrid && !showStickyNames ? jumpButton : null}</div>

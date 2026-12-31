@@ -23,7 +23,7 @@ export function ContinueProcessing({ samples, origin }: { samples: SampleSummary
       <ActionIcon name="history" />Resume last workspace
     </Link>
     <div>
-      {primary && <strong>{primary.code} · </strong>}{count} {count === 1 ? "sample" : "samples"} · {new Date(saved.at).toLocaleString()}
+      {primary && <strong>{primary.code} · </strong>}{count} {count === 1 ? "sample" : "samples"} · {new Date(saved.at).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" })}
     </div>
     <button className="text-button" type="button" onClick={() => {
       try {
@@ -38,25 +38,30 @@ export function ContinueProcessing({ samples, origin }: { samples: SampleSummary
 // A grid remounts when the primary run or sample set changes. Resolve its
 // initial location once. Background refreshes must never move keyboard focus.
 export function useWorkspacePosition(columns: RunGridColumn[], rows: RunGridRow[], resume: boolean,
-  initial: StepLocation | null, reveal: (point: StepLocation) => void) {
+  requestedStep: string | undefined, initial: StepLocation | null, reveal: (point: StepLocation) => void) {
   const [owner] = useState(captureApplicationOwner);
   const [start] = useState(() => {
+    if (requestedStep) {
+      const point = { sampleId: columns[0].sample.id, stepId: requestedStep };
+      return { valid: !!locateCell(columns, rows, point), point };
+    }
     const saved = readBookmark(owner);
     const valid = saved && columns[0]?.run?.status === "active" && matchesView(saved, columns)
       && (!saved.point || locateCell(columns, rows, saved.point));
     return { valid: !!valid, point: valid ? saved.point : initial };
   });
   const open = useEffectEvent(() => {
-    if (resume && !start.valid) return;
+    if ((resume || requestedStep) && !start.valid) return;
     rememberWorkspace(owner, columns, start.point);
-    if (resume && start.point && document.activeElement === document.body) reveal(start.point);
+    if ((resume || requestedStep) && start.point && document.activeElement === document.body) reveal(start.point);
   });
   useEffect(() => { open(); }, []);
 
   function remember(point: StepLocation) {
     rememberWorkspace(owner, columns, point);
   }
-  const message = resume ? (start.valid
+  const message = requestedStep && !start.valid ? "This step is no longer in the selected plan. Review the current records."
+    : resume ? (start.valid
     ? "Workspace restored. Check samples to use common actions."
     : "The saved step or run is no longer available. Review the current records before selecting samples.") : "";
   return { remember, message };
