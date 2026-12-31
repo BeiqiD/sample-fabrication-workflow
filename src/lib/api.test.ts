@@ -136,6 +136,15 @@ describe("processing sample API", () => {
 });
 
 describe("paginated directory APIs", () => {
+  it("encodes task search and status in one cancellable uncached request", async () => {
+    const read = vi.fn().mockResolvedValue(new Response("{}"));
+    vi.stubGlobal("fetch", read);
+    const {signal} = new AbortController();
+    await api.processingTasks({query:"AFM & 20%",status:"in_progress",page:2,signal});
+    expect(read).toHaveBeenCalledExactlyOnceWith("/api/processing-tasks?status=in_progress&page=2&pageSize=25&q=AFM+%26+20%25",
+      {signal,cache:"no-store"});
+  });
+
   it("encodes sample search, processing filters, and pagination in one request", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
       samples: [],

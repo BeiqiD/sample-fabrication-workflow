@@ -58,10 +58,12 @@ export function useSampleDirectoryReturn(fallback: DirectoryPath, sampleId?: str
     && !state.search.includes("#") ? { sampleDirectory: state.sampleDirectory, search: state.search } : undefined;
   const pathname = origin?.sampleDirectory ?? fallback;
   const to = { pathname, search: origin?.search ?? "" };
+  const tasks = pathname === "/processing" && new URLSearchParams(to.search).get("view") === "tasks";
+  const restoreSampleId = tasks && typeof state?.taskId === "string" ? state.taskId : sampleId;
 
   return {
     origin,
-    label: pathname === "/processing" ? "Processing" : "Samples",
-    backLink: { to, state: origin && sampleId ? { restoreSampleId: sampleId } : undefined },
+    label: tasks ? "Task overview" : pathname === "/processing" ? "Processing" : "Samples",
+    backLink: { to, state: origin && restoreSampleId ? { restoreSampleId } : undefined },
   };
 }
