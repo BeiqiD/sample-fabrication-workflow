@@ -3,7 +3,9 @@ import { captureApplicationOwner, type ApplicationOwner } from "../lib/authentic
 import { keepOnDevice, noteSlot, pruneNotes, setKeepOnDevice, type NoteCopy } from "../lib/note-memory";
 import "../note-recovery.css";
 
-export const DeviceDrafts = createContext(false);
+// Draft storage is opt-in for a work surface. Standalone composers without
+// its navigation guard and recovery controls must not persist user input.
+export const DeviceDrafts = createContext<boolean | null>(null);
 
 export function useDraftPreference() {
   const [owner] = useState(captureApplicationOwner);
@@ -51,7 +53,8 @@ function readCopy(slot: ReturnType<typeof noteSlot> | null) {
 export function useNoteCopy(owner: ApplicationOwner, source: string, targets: string, body: string,
   partial: boolean, preparing: boolean, recover: (text: string) => void) {
   const device = useContext(DeviceDrafts);
-  const slot = useMemo(() => owner.subject ? noteSlot(owner, source) : null, [owner, source]);
+  const enabled = device !== null;
+  const slot = useMemo(() => enabled && owner.subject ? noteSlot(owner, source) : null, [enabled, owner, source]);
   const [pending, setPending] = useState(() => readCopy(slot));
   const [error, setError] = useState("");
   const [backed, setBacked] = useState(false);
