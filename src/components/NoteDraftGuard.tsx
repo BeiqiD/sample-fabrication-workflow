@@ -97,6 +97,7 @@ export function NoteDraftGuard({ children, processing = false }: { children: Rea
     </BeforeNoteAction.Provider>
     {(blocker.state === "blocked" || pendingAction) && <LeaveNotesDialog
       leaving={blocker.state === "blocked"}
+      report={[...fields].some(field => field.hasAttribute("data-experiment-report"))}
       preparing={[...fields].some(field => field.disabled)}
       canKeep={fields.size > 0 && [...fields].every(field => field.form?.dataset.recoverable === "true")}
       onKeep={() => { setPendingAction(null); if (blocker.state === "blocked") blocker.proceed(); }}
@@ -118,8 +119,8 @@ export function NoteDraftGuard({ children, processing = false }: { children: Rea
   </NoteFields.Provider>;
 }
 
-function LeaveNotesDialog({ leaving, preparing, canKeep, onKeep, onStay, onDiscard }: {
-  leaving: boolean; preparing: boolean; canKeep: boolean; onKeep: () => void; onStay: () => void; onDiscard: () => void;
+function LeaveNotesDialog({ leaving, report, preparing, canKeep, onKeep, onStay, onDiscard }: {
+  leaving: boolean; report: boolean; preparing: boolean; canKeep: boolean; onKeep: () => void; onStay: () => void; onDiscard: () => void;
 }) {
   const id = useId();
   const dialogRef = useRef<HTMLElement>(null);
@@ -129,9 +130,9 @@ function LeaveNotesDialog({ leaving, preparing, canKeep, onKeep, onStay, onDisca
     onMouseDown={event => { if (event.target === event.currentTarget) onStay(); }}>
     <section ref={dialogRef} className="confirm-dialog note-draft-dialog" role="alertdialog"
       aria-modal="true" aria-labelledby={id} aria-describedby={id + "-description"}>
-      <h2 id={id}>{preparing ? "Preparing a note" : leaving ? "Leave with unsaved notes?" : "Review with unsaved notes?"}</h2>
-      <p id={id + "-description"}>{preparing
-        ? "Wait for note preparation to finish, then try again."
+      <h2 id={id}>{report ? "Leave with unsaved report edits?" : preparing ? "Preparing a note" : leaving ? "Leave with unsaved notes?" : "Review with unsaved notes?"}</h2>
+      <p id={id + "-description"}>{report ? "Leaving discards your report edits and any unsent notes or attachments. Download the report first to keep your changes."
+        : preparing ? "Wait for note preparation to finish, then try again."
         : !leaving ? "You can review the action and cancel without losing your notes. Completing it will discard all unsent notes and attachments in this view."
         : canKeep ? "Keep the text in this browser to restore later, or discard all unsent notes in this view."
         : "Leaving will discard unsent text, links and attachments in this view."}</p>

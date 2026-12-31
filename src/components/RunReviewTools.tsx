@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { StepLocation } from "../lib/processing-memory";
 import type { RunGridColumn } from "../lib/runGrid";
 import { ActionIcon } from "./ActionIcon";
+import { ReportButton } from "./ExperimentReport";
 import { RunComparison } from "./RunComparison";
 
 export function RunReviewTools({ columns, reveal }: { columns: RunGridColumn[]; reveal: (point: StepLocation) => void }) {
@@ -23,6 +24,7 @@ export function RunReviewTools({ columns, reveal }: { columns: RunGridColumn[]; 
     <button type="button" className="button compact-button" aria-haspopup="dialog" onClick={() => setPanel("compare")}>
       <ActionIcon name="split" />Compare
     </button>
+    <ReportButton columns={columns} />
     {panel === "compare" && <RunComparison {...{columns, onReveal, onClose}} />}
   </div>;
 }

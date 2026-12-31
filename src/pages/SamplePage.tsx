@@ -18,6 +18,7 @@ import { StandaloneMetrologyDialog } from "../components/StandaloneMetrologyDial
 import { StatusPill } from "../components/StatusPill";
 import { api } from "../lib/api";
 import { currentStructurePresentation } from "../lib/currentStructure";
+import { ReportButton } from "../components/ExperimentReport";
 import { ReadStatus } from "../components/ReadStatus";
 import { SAMPLE_HISTORY_PREVIEW_COUNT } from "../lib/sampleHistory";
 import { collectSampleNotes } from "../lib/sampleNotes";
@@ -442,7 +443,13 @@ export function SamplePage() {
 
     <section className="sample-secondary-grid">
       <section className="sample-runs-section">
-        <div className="section-heading"><div><h2>Process runs</h2><p>The ordered processing history for this sample.</p></div><span className="section-count">{sample.runs.length}</span></div>
+        <div className="section-heading sample-report-heading">
+          <div><h2>Process runs</h2><p>The ordered processing history for this sample.</p></div>
+          <span className="section-count">{sample.runs.length}</span>
+          {(sample.runs.length > 0 || notes.some(note => note.kind === "sample_record")) &&
+            <ReportButton columns={[{ sample, run: sample.runs.find(r => r.id === activeProcessRun?.id) ?? sample.runs[0] ?? null }]}
+              sampleNotes={notes.filter(note => note.kind === "sample_record" && note.status === "ready")} />}
+        </div>
         {sample.runs.length ? <div className="sample-run-list">{sample.runs.map((run) => {
           const progress = runProgress(run);
           const frames = runStructureFrames(run);
