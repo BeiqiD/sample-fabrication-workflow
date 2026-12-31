@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import type { SampleSummary } from "../../shared/types";
 import { captureApplicationOwner } from "../lib/authentication-client";
@@ -51,7 +51,11 @@ export function useWorkspacePosition(columns: RunGridColumn[], rows: RunGridRow[
       && (!saved.point || locateCell(columns, rows, saved.point));
     return { valid: !!valid, point: valid ? saved.point : initial };
   });
+  // A user can reach a cell between the first paint and this effect.
+  // Their new location takes precedence over the initial bookmark.
+  const interacted = useRef(false);
   const open = useEffectEvent(() => {
+    if (interacted.current) return;
     if ((resume || requestedStep) && !start.valid) return;
     rememberWorkspace(owner, columns, start.point);
     if ((resume || requestedStep) && start.point && document.activeElement === document.body) reveal(start.point);
@@ -59,6 +63,7 @@ export function useWorkspacePosition(columns: RunGridColumn[], rows: RunGridRow[
   useEffect(() => { open(); }, []);
 
   function remember(point: StepLocation) {
+    interacted.current = true;
     rememberWorkspace(owner, columns, point);
   }
   const message = requestedStep && !start.valid ? "This step is no longer in the selected plan. Review the current records."

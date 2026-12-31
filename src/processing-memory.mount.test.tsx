@@ -1,7 +1,10 @@
+import { useLayoutEffect } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { NoteDraftGuard } from "./components/NoteDraftGuard";
+import { useWorkspacePosition } from "./components/ContinueProcessing";
+import { buildRunGrid } from "./lib/runGrid";
 import { ProcessingPage } from "./pages/ProcessingPage";
 import { ProcessingWorkspacePage } from "./pages/ProcessingWorkspacePage";
 import { api } from "./lib/api";
@@ -42,6 +45,20 @@ function mount(entry = "/processing?q=private") {
   render(<RouterProvider router={router} />);
   return router;
 }
+
+it("keeps a newly focused step when the initial workspace effect has yet to run", () => {
+  const first = { sampleId: "s1", stepId: "step-s1" };
+  rememberWorkspace(owner, columns, first);
+  const reveal = vi.fn();
+  function EarlyInteraction() {
+    const { remember } = useWorkspacePosition(columns, buildRunGrid(columns), true, undefined, first, reveal);
+    useLayoutEffect(() => { remember(target); }, []);
+    return null;
+  }
+  render(<EarlyInteraction />);
+  expect(readBookmark(owner)?.point).toEqual(target);
+  expect(reveal).not.toHaveBeenCalled();
+});
 
 it("remembers IDs only, reads fresh data, restores the exact cell but no group targets", async () => {
   const router = mount(savedView);
