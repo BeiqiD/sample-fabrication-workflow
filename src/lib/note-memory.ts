@@ -96,7 +96,7 @@ export function noteSlot(owner: ApplicationOwner, source: string) {
   };
   const read = () => decode(access().getItem(key));
   return {
-    read,
+    key, read,
     save(body: string, targets: string, partial: boolean, previous: NoteCopy | null) {
       const storage = access();
       if (!body.trim() || body.length > 20_000 || targets.length > 4096) throw new Error("Draft size");

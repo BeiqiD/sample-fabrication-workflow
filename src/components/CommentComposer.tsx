@@ -327,7 +327,6 @@ function CommentComposerSession({
   const hasDraftItems = images.length > 0 || attachments.length > 0 || links.length > 0 || rejected.length > 0;
   const unsent = Boolean(body.trim()) || hasDraftItems || preparing;
   const noTargets = context.kind === "run_steps" && !context.targets.length;
-  useNoteDraft(textareaRef, unsent);
   const draft = useNoteCopy(owner, draftSource ?? sourceIdentity, commentComposerSource(context), body,
     hasDraftItems || showLinkForm, preparing, text => {
       setBody(text);
@@ -335,6 +334,7 @@ function CommentComposerSession({
       textareaRef.current?.focus();
       requestAnimationFrame(resizeTextarea);
     });
+  useNoteDraft(textareaRef, unsent, draft.canRestore);
 
   useEffect(() => {
     sessionActive.current = true;
@@ -909,7 +909,6 @@ function CommentComposerSession({
   }
 
   return <form
-    data-recoverable={draft.recoverable || undefined}
     data-unsent-note={unsent || undefined}
     className={`grid-comment-composer${dragging ? " dragging" : ""}${adaptiveToolbarLayout ? " adaptive-toolbar-layout" : ""}${adaptiveToolbarLayout && toolbarExpanded ? " is-expanded" : ""}`}
     onDragEnter={(event) => { event.preventDefault(); setDragging(true); }}

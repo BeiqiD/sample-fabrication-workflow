@@ -64,8 +64,9 @@ export function useNoteCopy(owner: ApplicationOwner, source: string, targets: st
     const previous = active.current;
     try {
       if (!body.trim()) {
-        if (previous) slot.remove(previous);
+        if (previous && !slot.remove(previous)) setPending(readCopy(slot));
         active.current = null;
+        setError("");
         setBacked(false);
         setMissingItems(false);
         return;
@@ -80,11 +81,25 @@ export function useNoteCopy(owner: ApplicationOwner, source: string, targets: st
     }
   }, [slot, owner, targets, body, partial, pending, missingItems, device]);
 
+  useEffect(() => {
+    if (!slot || (!pending && !backed)) return;
+    const changed = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== slot.key) return;
+      const copy = readCopy(slot);
+      if (active.current && active.current.id !== copy?.id) {
+        setBacked(false);
+        setError(warning);
+      } else if (pending && copy?.id !== pending.id) setPending(copy);
+    };
+    window.addEventListener("storage", changed);
+    return () => window.removeEventListener("storage", changed);
+  }, [slot, pending, backed]);
+
   function removeActive() {
     const copy = active.current;
     if (!slot || !copy) return;
     try {
-      slot.remove(copy);
+      if (!slot.remove(copy)) setPending(readCopy(slot));
       active.current = null;
     } catch { setError("The saved copy could not be cleared. Check it before submitting again."); }
   }
@@ -109,7 +124,10 @@ export function useNoteCopy(owner: ApplicationOwner, source: string, targets: st
     } catch { setError(warning); }
   }
 
-  const recoverable = !!body.trim() && backed && !pending && !partial && !preparing && !error;
+  function canRestore() {
+    return !!body.trim() && backed && !pending && !partial && !preparing && !error
+      && !!active.current && readCopy(slot)?.id === active.current.id;
+  }
   const notice = slot && (pending || body.trim() || partial || error) ? <div className="note-copy" data-assistant-private>
     {pending ? <>
       <span>Unsent draft · {new Date(pending.at).toLocaleString()}</span>
@@ -127,5 +145,5 @@ export function useNoteCopy(owner: ApplicationOwner, source: string, targets: st
     </>}
     {error && <span role="alert">{error}</span>}
   </div> : null;
-  return { recoverable, notice, removeActive, pending: !!pending };
+  return { canRestore, notice, removeActive, pending: !!pending };
 }

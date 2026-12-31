@@ -178,3 +178,40 @@ it("warns about unavailable storage, retains the editor and does not offer a fal
   fireEvent.click(button("Keep editing"));
   expect(editor().value).toBe("Copy out");
 });
+
+it("rechecks the saved version when the user accepts an already-open leave prompt", async () => {
+  const user = account(identity);
+  setKeepOnDevice(user, true);
+  mount();
+  text("original tab");
+  const slot = noteSlot(user, "sample:1");
+  leave();
+  const keep = await screen.findByRole("button", {name:"Keep drafts and leave"});
+  const newer = slot.save("another tab", "sample:1", false, slot.read());
+  fireEvent.click(keep);
+  expect(screen.getByText(/A saved draft changed/)).toBeTruthy();
+  expect(screen.queryByText("Other view")).toBeNull();
+  fireEvent.click(button("Keep editing"));
+  expect(editor().value).toBe("original tab");
+  text("");
+  expect(slot.read()?.id).toBe(newer.id);
+  fireEvent.click(button("Restore draft"));
+  expect(editor().value).toBe("another tab");
+});
+
+it("stops advertising a safe exit when a device draft changes in another tab", () => {
+  const user = account(identity);
+  setKeepOnDevice(user,true);
+  mount();
+  text("this version");
+  const slot = noteSlot(user,"sample:1");
+  slot.save("second version", "sample:1", false, slot.read());
+  act(() => { window.dispatchEvent(new StorageEvent("storage",{key:slot.key})); });
+  expect(screen.getByRole("alert").textContent).toContain("could not be backed up");
+  expect(screen.queryByText(/Draft text saved/)).toBeNull();
+  leave();
+  expect(screen.queryByText("Keep drafts and leave")).toBeNull();
+  fireEvent.click(button("Keep editing"));
+  expect(editor().value).toBe("this version");
+  expect(slot.read()?.body).toBe("second version");
+});
