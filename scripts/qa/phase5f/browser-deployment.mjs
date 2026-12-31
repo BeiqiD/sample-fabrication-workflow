@@ -8,6 +8,7 @@ import { join, resolve } from "node:path";
 import { capabilityProcessPng, capabilityWorkbookFixture } from "../../../src/lib/fabublox-compat.test-support.ts";
 import { sha256 } from "./genuine-worker-recovery-runtime.mjs";
 import { startGenuinePackageRuntime } from "./genuine-worker-package-runtime.mjs";
+import { checkProcessingReview } from "./processing-review-browser.mjs";
 import { verifyContentArchive } from "./full-content-export-readback.mjs";
 
 const source = resolve(import.meta.dirname, "../../..");
@@ -236,13 +237,14 @@ async function rehearseDeployment() {
   await checkAssistantPreview(page, report);
   await checkDirectoryReturn(page, origin, sampleId);
   const archive = await checkDownload(page, origin, imported, sampleId);
+  const processing = await checkProcessingReview({ owner, page, origin, report, templateVersionId: imported.templateVersionId });
   await page.close();
   assert.deepEqual(failures, []);
   assert.deepEqual(report.edge.errors, []);
   assert(report.edge.requests.every(request => request.status < 400), "Unexpected browser HTTP error");
   const { workerPath, workerSha256 } = report.build;
   assert.equal(sha256(await readFile(workerPath)), workerSha256);
-  return { workerSha256, chromium: browser.version(), migrations: report.migrations.length, archive };
+  return { workerSha256, chromium: browser.version(), migrations: report.migrations.length, archive, processing };
 }
 
-console.log("Signed local browser verified workbook import, sample comments, image, link, assistant preview, directory return and ZIP.", await rehearseDeployment());
+console.log("Signed local browser verified workbook import, sample comments, image, link, assistant preview, directory return, processing review and ZIP.", await rehearseDeployment());
