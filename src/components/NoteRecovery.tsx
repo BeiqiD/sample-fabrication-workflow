@@ -50,8 +50,35 @@ function readCopy(slot: ReturnType<typeof noteSlot> | null) {
   try { return slot?.read() ?? null; } catch { return null; }
 }
 
+function targetNames(targets: string, codes?: ReadonlyMap<string, string>) {
+  if (!codes || !targets.startsWith("common:")) return "";
+  return targets.slice("common:".length).split(",")
+    .map(path => codes.get(path.split("/")[0])).filter(Boolean).join(", ");
+}
+
+// A resumed workspace deliberately starts with every batch target unchecked.
+// Show the original set using only codes from the freshly loaded grid.
+export function SharedDraftHint({ source, codes, onOpen }: {
+  source: string;
+  codes: ReadonlyMap<string, string>;
+  onOpen: () => void;
+}) {
+  const device = useContext(DeviceDrafts);
+  const [owner] = useState(captureApplicationOwner);
+  const targets = useMemo(() => {
+    if (!owner.subject || device === null) return null;
+    return readCopy(noteSlot(owner, source))?.targets ?? null;
+  }, [device, owner, source]);
+  if (!targets?.startsWith("common:")) return null;
+  const names = targetNames(targets, codes);
+  return <div className="shared-draft-hint" data-assistant-private>
+    <button type="button" className="text-button" onClick={onOpen}>Review draft</button>
+    <span>{names ? "Check " + names : "No samples checked"}</span>
+  </div>;
+}
+
 export function useNoteCopy(owner: ApplicationOwner, source: string, targets: string, body: string,
-  partial: boolean, preparing: boolean, recover: (text: string) => void) {
+  partial: boolean, preparing: boolean, recover: (text: string) => void, codes?: ReadonlyMap<string, string>) {
   const device = useContext(DeviceDrafts);
   const enabled = device !== null;
   const slot = useMemo(() => enabled && owner.subject ? noteSlot(owner, source) : null, [enabled, owner, source]);
@@ -131,10 +158,11 @@ export function useNoteCopy(owner: ApplicationOwner, source: string, targets: st
     return !!body.trim() && backed && !pending && !partial && !preparing && !error
       && !!active.current && readCopy(slot)?.id === active.current.id;
   }
+  const names = pending && targetNames(pending.targets, codes);
   const notice = slot && (pending || body.trim() || partial || error) ? <div className="note-copy" data-assistant-private>
     {pending ? <>
       <span>Unsent draft · {new Date(pending.at).toLocaleString()}</span>
-      {pending.targets !== targets ? <span>Check the original samples to restore this shared draft.</span>
+      {pending.targets !== targets ? <span>Check the original samples to restore this shared draft.{names && " Select only " + names + "."}</span>
         : (body || partial) && <span>Clear this editor before restoring the earlier text.</span>}
       {pending.partial && <span>Files and links need to be added again.</span>}
       <div className="note-copy-actions">

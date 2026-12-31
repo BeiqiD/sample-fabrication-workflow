@@ -18,6 +18,7 @@ import {
 import { runStepIsModified, runStepIsReadOnly } from "../lib/runSteps";
 import { pendingRunStepActionTargets } from "../lib/runGridActions";
 import { locateCell, type StepLocation } from "../lib/processing-memory";
+import { SharedDraftHint } from "./NoteRecovery";
 import { RunReviewTools } from "./RunReviewTools";
 import { useWorkspacePosition } from "./ContinueProcessing";
 import { CommentAttachmentList } from "./CommentAttachmentList";
@@ -754,6 +755,7 @@ export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentC
   openStep?: (sampleId: string, runId: string, stepId: string) => void;
 }) {
   const rows = useMemo(() => buildRunGrid(columns), [columns]);
+  const sampleCodes = useMemo(() => new Map(columns.map(c => [c.sample.id, c.sample.code])), [columns]);
   const currentRow = useMemo(() => findCurrentRunGridRow(rows), [rows]);
   // Use the same first unfinished row as Jump to current. The named shortcut
   // always targets one specific sample, independent of batch checkboxes.
@@ -1418,6 +1420,12 @@ export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentC
           const commonTargets = entries.filter(({ column }) => selected.has(column.sample.id)).map(({ column, step }) => target(column, step));
           const hasCommonContent = readyCommonGroups.length > 0 || commonRecovery.length > 0;
           const commonCommentsOpen = commonEditor?.row === row.key;
+          const draftSource = JSON.stringify(["common", ...row.steps.map((step, i) =>
+            [columns[i].sample.id, columns[i].run?.id, step?.id])]);
+          const rowTarget = entries.find(({column}) => selected.has(column.sample.id)) ?? entries[0];
+          const rememberRow = () => {
+            if (rowTarget) position.remember({ sampleId: rowTarget.column.sample.id, stepId: rowTarget.step.id });
+          };
           const eligibleCount = entries.filter(({ column, step }) => selected.has(column.sample.id) && ["pending", "in_progress"].includes(step.status)).length;
           const recipeNumber = rows.slice(0, rowIndex + 1).filter((candidate) => candidate.kind === "template").length;
           const rowLeadStep = row.steps.find((step): step is RunStep => Boolean(step));
@@ -1458,6 +1466,7 @@ export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentC
                 if (node) rowAnchors.current.set(row.key, node);
                 else rowAnchors.current.delete(row.key);
               }}
+              onPointerDown={rememberRow} onFocusCapture={rememberRow}
               className={`recipe-cell recipe-column${row.kind === "ad_hoc" ? " additional-step-recipe-cell" : ""}${row.kind === "metrology" ? " metrology-recipe-cell" : ""}`}
             >
               {row.kind !== "template" ? <div className={`recipe-step-heading additional-step-heading${row.kind === "metrology" ? " metrology-step-heading" : ""}`}><span>{row.kind === "metrology" ? "M" : "+"}</span><div><strong>{row.kind === "metrology" ? "Metrology" : "Additional step"}</strong><small>{row.kind === "metrology" ? rowLeadStep?.title : "Not part of the process template"}</small></div></div> : <>
@@ -1487,10 +1496,10 @@ export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentC
                   onClick={() => toggleCommonEditor(row.key)}
                 />
               </div>}
+              {!readOnly && !commonCommentsOpen && <SharedDraftHint source={draftSource} codes={sampleCodes} onOpen={() => toggleCommonEditor(row.key)} />}
               {!readOnly && commonCommentsOpen && createPortal(<CommentComposer
                 label="Add to checked samples"
-                draftSource={JSON.stringify(["common", ...row.steps.map((step, i) =>
-                  [columns[i].sample.id, columns[i].run?.id, step?.id])])}
+                draftSource={draftSource} draftSampleCodes={sampleCodes}
                 sourceKey={`common-row:${row.key}`}
                 context={{ kind: "run_steps", scope: "common", targets: commonTargets }}
                 adaptiveToolbarLayout={!mobileRunGrid}

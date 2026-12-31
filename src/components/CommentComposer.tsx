@@ -27,6 +27,7 @@ interface CommentComposerProps {
   assistantDraft?: { label: string; reveal?: () => void };
   sourceKey?: string;
   draftSource?: string;
+  draftSampleCodes?: ReadonlyMap<string, string>;
   context: CreateCommentSubmissionInput["context"];
   onSubmitted: (affectedSampleIds?: readonly string[]) => Promise<void>;
   onCancel?: () => void;
@@ -282,6 +283,7 @@ function CommentComposerSession({
   label,
   assistantDraft,
   draftSource,
+  draftSampleCodes,
   sourceKey,
   context,
   onSubmitted,
@@ -333,7 +335,7 @@ function CommentComposerSession({
       if (adaptiveToolbarLayout) setToolbarExpanded(true);
       textareaRef.current?.focus();
       requestAnimationFrame(resizeTextarea);
-    });
+    }, draftSampleCodes);
   useNoteDraft(textareaRef, unsent, draft.canRestore);
 
   useEffect(() => {
@@ -909,6 +911,7 @@ function CommentComposerSession({
   }
 
   return <form
+    data-recovery-pending={draft.pending || undefined}
     data-unsent-note={unsent || undefined}
     className={`grid-comment-composer${dragging ? " dragging" : ""}${adaptiveToolbarLayout ? " adaptive-toolbar-layout" : ""}${adaptiveToolbarLayout && toolbarExpanded ? " is-expanded" : ""}`}
     onDragEnter={(event) => { event.preventDefault(); setDragging(true); }}

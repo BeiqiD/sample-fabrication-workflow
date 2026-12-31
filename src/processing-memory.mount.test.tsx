@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { NoteDraftGuard } from "./components/NoteDraftGuard";
 import { ProcessingPage } from "./pages/ProcessingPage";
 import { ProcessingWorkspacePage } from "./pages/ProcessingWorkspacePage";
 import { api } from "./lib/api";
@@ -36,7 +37,7 @@ afterEach(() => {
 function mount(entry = "/processing?q=private") {
   const router = createMemoryRouter([
     { path: "/processing", element: <ProcessingPage /> },
-    { path: "/processing/:sampleId", element: <ProcessingWorkspacePage /> },
+    { path: "/processing/:sampleId", element: <NoteDraftGuard processing><ProcessingWorkspacePage /></NoteDraftGuard> },
   ], { initialEntries: [entry] });
   render(<RouterProvider router={router} />);
   return router;
@@ -114,4 +115,30 @@ it("ignores unowned, corrupt, injected, expired, future or stale-owner bookmarks
   vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("Denied"); });
   expect(() => rememberWorkspace(owner, columns, target)).not.toThrow();
   expect(readBookmark(owner)).toBeNull();
+});
+
+it("shows the original shared draft targets without checking them or changing the saved text",async () => {
+  mount(savedView);
+  const select = (code:string) => fireEvent.click(screen.getByRole("checkbox",{name:new RegExp(code)}));
+  await screen.findByRole("group", {name:"S2 · Etch"});
+  select("S1");
+  fireEvent.click(screen.getByRole("button",{name:"Add a comment to checked samples"}));
+  const field = () => screen.getByRole("textbox",{name:"Add to checked samples"}) as HTMLTextAreaElement;
+  fireEvent.change(field(),{target:{value:"Check sample 2 later"}});
+  fireEvent.click(screen.getByRole("link",{name:/← Processing/}));
+  fireEvent.click(await screen.findByRole("button",{name:"Keep drafts and leave"}));
+  fireEvent.click(await screen.findByRole("link",{name:"Resume last workspace"}));
+  await screen.findByText("Check S2");
+  expect(document.querySelectorAll(".sample-column-header input:checked")).toHaveLength(0);
+  fireEvent.click(screen.getByRole("button",{name:"Review draft"}));
+  const restore = () => screen.getByRole("button",{name:"Restore draft"}) as HTMLButtonElement;
+  expect(restore().disabled).toBe(true);
+  select("S1");
+  expect(restore().disabled).toBe(true);
+  expect(field().value).toEqual("");
+  select("S1");
+  select("S2");
+  fireEvent.click(restore());
+  expect(field().value).toBe("Check sample 2 later");
+  expect(document.querySelectorAll(".sample-column-header input:checked")).toHaveLength(1);
 });
