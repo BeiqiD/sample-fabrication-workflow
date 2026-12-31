@@ -1,5 +1,10 @@
 # Sample and processing notes
 
+**Update, 2026-12-31.** See [daily processing](./DAILY_PROCESSING_20261231.md)
+for current behavior. Signed-in editors now keep a browser copy of unsent
+note text. **Review action** preserves drafts if you cancel or the action
+fails. The following check describes the earlier warning-only version.
+
 ## 2026-12-21 development check
 
 On a sample or in a processing grid, **Keep editing** returns to an unsent note.

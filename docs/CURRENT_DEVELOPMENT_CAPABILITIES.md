@@ -1,5 +1,12 @@
 # Current development capabilities
 
+**2026-12-31 processing tools.** [Daily processing](./DAILY_PROCESSING_20261231.md)
+adds browser recovery of note text and the last active workspace, a
+comparison of current steps, editable offline reports and a searchable
+task overview. The queue reads paged metadata through the existing sample
+read surface. These features need no AI key or additional database migration.
+The deployment rehearsal now exercises the workflow on isolated data.
+
 **2026-12-21 browser pairing.** [MCP access](./MCP_BROWSER_ACCESS.md) connects
 a local stdio client to a short-lived signed-in tab. Users can approve changes,
 permit limited automatic text input and revoke access. The local client and
