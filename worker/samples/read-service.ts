@@ -1,3 +1,4 @@
+import { readProcessingTasks } from "./processing-tasks";
 import { nativeAssetUrl } from "../../shared/contracts/r2-upload";
 import { HTTPException } from "hono/http-exception";
 import { isSampleStatus, type FileAssetMediaRef, type SampleDirectorySort } from "../../shared/types";
@@ -268,6 +269,15 @@ export function createSampleReadService(dependencies: SampleReadDependencies) {
   const visibilityBindings = visibility?.bindings ?? [];
   const visibleStatement = (statement: ReadSqlStatement) => visibility ? statement.bind(...visibilityBindings) : statement;
   return {
+    async tasks(queryValue: SampleReadQuery, actor: string) {
+      await dependencies.admit(actor);
+      // Resource-scoped hosts need their own per-step visibility projection.
+      // Do not substitute the installation-wide directory query on those hosts.
+      if (visibility || dependencies.detailProjection || dependencies.detailStatementProjection || dependencies.processingProjection) {
+        throw new HTTPException(503, { message: "Processing task permissions are not installed" });
+      }
+      return readProcessingTasks(dependencies.database(), queryValue);
+    },
     async directoryOptions(actor: string) {
       await dependencies.admit(actor);
       const db = dependencies.database();

@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { ProcessingTasksPage } from "./ProcessingTasksPage";
 import type { PaginationMeta, SampleListFacets, SampleRun, SampleSummary } from "../../shared/types";
 import { EmptyState } from "../components/EmptyState";
+import { ContinueProcessing } from "../components/ContinueProcessing";
+import { DraftOptions } from "../components/NoteRecovery";
 import { ActionIcon } from "../components/ActionIcon";
 import { PageHeading } from "../components/PageHeading";
 import { SearchField } from "../components/SearchField";
@@ -44,6 +47,11 @@ function nextActionLabel(sample: Pick<SampleSummary, "latestRunStatus" | "curren
 }
 
 export function ProcessingPage() {
+  const [searchParams] = useSearchParams();
+  return searchParams.get("view") === "tasks" ? <ProcessingTasksPage /> : <ProcessingDirectory />;
+}
+
+function ProcessingDirectory() {
   const { searchParams, setSearchParams, requestedQuery, field, clearSearch } = useSampleDirectorySearch();
   const requestedFilter = searchParams.get("status");
   const filter: ProcessingFilter = isProcessingFilter(requestedFilter) ? requestedFilter : "active";
@@ -100,6 +108,8 @@ export function ProcessingPage() {
     window.scrollTo({ top: 0, behavior: preferredScrollBehavior() });
   }
 
+  const taskParams = new URLSearchParams(searchParams);
+  taskParams.set("view", "tasks");
   const firstSample = hasResults && !samples.length && !requestedQuery && counts?.all === 0;
   const newSample = <Link className="button primary core-toolbar-action core-toolbar-icon" to="/samples/new" state={directory.origin} aria-label="New sample" title="New sample">
     <ActionIcon name="plus" /><span className="core-action-label">New sample</span>
@@ -136,6 +146,13 @@ export function ProcessingPage() {
       {newSample}
       <Link className="button core-toolbar-action core-toolbar-icon" to="/samples" aria-label="All samples" title="All samples"><ActionIcon name="open" /><span className="core-action-label">All samples</span></Link>
     </>} />
+    <ContinueProcessing origin={directory.origin} samples={hasResults ? samples : []} />
+    <div className="processing-shortcuts">
+      <DraftOptions />
+      <Link className="button compact-button" to={{pathname:"/processing", search:taskParams.toString()}}>
+        <ActionIcon name="actions" />Task overview
+      </Link>
+    </div>
     <div className="processing-controls">
       <div className="segmented-control" role="group" aria-label="Filter processing runs">
         {filters.map(({ value, label }) => <button type="button" ref={value === "all" ? allFilter : undefined} className={filter === value ? "selected" : ""} aria-pressed={filter === value} key={value} onClick={() => selectFilter(value)}>{label}<span>{hasResults && counts ? counts[value] : "—"}</span></button>)}

@@ -132,6 +132,23 @@ describe("bounded Samples read projections on actual Node SQLite", () => {
     const options = await get("/sample-directory-options"); expect(options.headers.get("server-timing")).toMatch(/^d1;dur=\d+\.\d$/);
     expect(await options.json()).toEqual({ locations: ["Box 1", "Box 2", "Box 3"], parents: [{ id: "parent", code: "PARENT", title: "Parent wafer" }], workflows: ["AFM process"] });
   });
+  it("reads the processing task queue through the original Node request and does not weaken scoped admission", async () => {
+    const f = fixture(); seed(f.database);
+    await expect(f.service.tasks(query(), "unknown")).rejects.toMatchObject({status:403});
+    const scoped = createSampleReadService({database:f.selectDatabase, admit:f.admit,
+      visibility:{provider:"local", issuer:"test", subject:"subject"}});
+    await expect(scoped.tasks(query(), actor)).rejects.toMatchObject({status:503});
+    expect(f.selectDatabase).not.toHaveBeenCalled();
+    const get = await listening(f.service);
+    const response = await get("/processing-tasks?q=read-a%20etch");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(await response.json()).toMatchObject({counts:{blocked:0,in_progress:0,pending:1},
+      tasks:[{sampleId:"active",stepId:"pending",runId:"run-active",title:"Etch",sequenceNo:2}],pagination:{total:1}});
+    expect(f.admit).toHaveBeenLastCalledWith(actor);
+    expect((await get("/processing-tasks?status=blocked&pageSize=9999")).status).toBe(200);
+  });
+
   it("preserves Processing facets, thumbnail/current-step state, ordering and omitted detail sections", async () => {
     const f = fixture(); seed(f.database); const get = await listening(f.service);
     const result = await (await get("/samples?view=processing&status=all")).json() as { samples: SampleSummary[]; facets: Record<string, number>; pagination: { total: number } };

@@ -30,10 +30,17 @@ on the signed-in Worker. Choose the samples or individual runs and set permissio
 for each. Changes require browser approval by default. See the
 [Codex setup, permissions and revocation guide](./docs/MCP_BROWSER_ACCESS.md).
 
-When leaving a sample or processing view with an unsent note, choose
-**Keep editing** to return to the editor. Save with **Add note** on a sample
-or **Add** on a step. The [draft warning](./docs/NOTE_DRAFTS_20261221.md)
-does not save a copy for later.
+In **Processing**, use **Resume last workspace** to reopen a step or
+**Task overview** to find open work across active runs. The grid offers
+**Tasks**, **Compare** and an editable **Report** with printable HTML and
+Markdown downloads. The [daily processing guide](./docs/DAILY_PROCESSING_20261231.md)
+covers each workflow.
+
+When signed in, unsent sample and step note text can survive a reload in
+the same tab. Review **Draft recovery** before opting into longer storage
+on a trusted device. Files and separately added links need to be added again.
+**Restore draft** returns text to the editor. Use **Add note** on a sample
+or **Add** on a step to submit it.
 
 | Operation | Effect |
 | --- | --- |

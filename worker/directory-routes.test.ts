@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import worker from "./index";
+import type { ProcessingTaskPage } from "../shared/types";
 import type { Env } from "./types";
 
 class SqliteD1Statement {
@@ -154,6 +155,54 @@ async function get(env: Env, path: string) {
 }
 
 describe("paginated directory routes", () => {
+  it("prioritizes only open work across current active runs and returns metadata in a single snapshot", async () => {
+    const database = testDatabase();
+    try {
+      seedDirectory(database);
+      const insert = database.prepare(`INSERT INTO run_steps
+        (id,run_id,position,status,definition_hash,title,entry_kind,tool_name,notes,created_at,updated_at)
+        VALUES(?,?,?,?, 'directory-step',?,?, 'Beam 50%', 'private note', '2026-08-03', '2026-08-04')`);
+      insert.run("waiting", "run-1", 2, "pending", null, "fabrication");
+      insert.run("earlier", "run-1", 1.25, "pending", "Earlier", "fabrication");
+      insert.run("started", "run-2", 1, "in_progress", "Measure", "metrology");
+      insert.run("problem", "run-3", 1, "blocked", "Calibration", "fabrication");
+      insert.run("done", "run-4", 1, "done", "Done", "fabrication");
+      insert.run("skipped", "run-5", 1, "skipped", "Skipped", "fabrication");
+      for (const id of [6,7,8,9,11,21]) insert.run("hidden-" + id, "run-" + id, 1, "blocked", "Hidden", "fabrication");
+      database.exec(`UPDATE run_steps SET deleted_at='2026-08-04' WHERE id='hidden-6';
+        UPDATE run_steps SET plan_status='superseded' WHERE id='hidden-7';
+        UPDATE runs SET deleted_at='2026-08-04' WHERE id='run-8';
+        UPDATE samples SET deleted_at='2026-08-04' WHERE id='sample-009'`);
+      const env = testEnv(database);
+      const page = async (suffix: string) => {
+        const response = await get(env, "/api/processing-tasks" + suffix);
+        expect(response.status).toBe(200);
+        expect(response.headers.get("cache-control")).toContain("no-store");
+        return await response.json() as ProcessingTaskPage;
+      };
+      const before = database.prepare("SELECT total_changes() AS n").get();
+      const first = await page("?pageSize=2");
+      expect(first.counts).toEqual({blocked:1,in_progress:1,pending:2});
+      expect(first.pagination).toEqual({page:1,pageSize:2,total:4,totalPages:2});
+      expect(first.tasks.map(t => t.stepId)).toEqual(["problem","started"]);
+      expect(first.tasks[1]).toMatchObject({entryKind:"metrology",sampleId:"sample-002",runId:"run-2",title:"Measure"});
+      expect(JSON.stringify(first)).not.toMatch(/private note|asset|comments|notes/);
+      const second = await page("?pageSize=2&page=2");
+      expect(second.tasks.map(t => t.stepId)).toEqual(["earlier","waiting"]);
+      expect(second.tasks[1].title).toBe("Etch");
+      const blocked = await page("?q=beam%2050%25&status=blocked");
+      expect(blocked.counts).toEqual(first.counts);
+      expect(blocked.pagination.total).toBe(1);
+      expect((await page("?q=PERF-003%20calibrat")).tasks.map(t => t.stepId)).toEqual(["problem"]);
+      expect((await page("?q=_")).tasks).toEqual([]);
+      expect((await page("?q=private")).pagination.total).toBe(0);
+      expect((await page("?page=10")).pagination.total).toBe(4);
+      expect((await page("?page=10")).tasks).toHaveLength(0);
+      expect((await get(env, "/api/processing-tasks?status=done")).status).toBe(400);
+      expect(database.prepare("SELECT total_changes() AS n").get()).toEqual(before);
+    } finally { database.close(); }
+  });
+
   it("paginates lightweight sample rows with stable totals and timing", async () => {
     const database = testDatabase();
     seedDirectory(database);

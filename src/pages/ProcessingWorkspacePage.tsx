@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import type { PlanUpdatePreview, ProcessingSampleDetail, RunStartPreview, SampleSummary } from "../../shared/types";
 import { useSampleDirectoryReturn } from "../lib/sample-directory-navigation";
+import { DraftOptions } from "../components/NoteRecovery";
 import { ActionIcon } from "../components/ActionIcon";
 import { shouldAutoFocusPageField } from "../lib/page-load-autofocus";
 import { ConfirmDeleteDialog } from "../components/ConfirmDeleteDialog";
 import { DialogCloseIcon } from "../components/DialogCloseIcon";
+import { MAX_VISIBLE_SAMPLES, stepPath } from "../lib/processing-memory";
 import { MultiSampleRunGrid } from "../components/MultiSampleRunGrid";
-import { useBeforeNoteAction } from "../components/NoteDraftGuard";
+import { useAfterNoteAction, useBeforeNoteAction } from "../components/NoteDraftGuard";
 import { ProcessingActionIcon } from "../components/ProcessingActionIcon";
 import { ProcessingReferenceSourceFocus } from "../components/ReferenceSourceFocus";
 import { ReadStatus } from "../components/ReadStatus";
@@ -27,9 +29,7 @@ import {
 } from "../lib/process-template-picker";
 import { sampleRunControlActionIds, sampleRunControlTitle } from "../lib/sample-run-selection";
 import { useModalDialog } from "../lib/use-modal-dialog";
-import "../processing-workspace-layout.css";
 
-const MAX_VISIBLE_SAMPLES = 8;
 type TransitionMode = "start" | "update" | "reopen";
 type OwnedPreview<T> = { owner: string; value: T };
 
@@ -42,7 +42,9 @@ function processRunStatus(status: ProcessingSampleDetail["runs"][number]["status
 
 export function ProcessingWorkspacePage() {
   const beforeNoteAction = useBeforeNoteAction();
+  const finishNoteAction = useAfterNoteAction();
   const { sampleId = "" } = useParams();
+  const navigate = useNavigate();
   const directory = useSampleDirectoryReturn("/processing", sampleId);
   const [searchParams, setSearchParams] = useSearchParams();
   const additionalKey = searchParams.get("with") || "";
@@ -51,6 +53,8 @@ export function ProcessingWorkspacePage() {
   const requestedStepId = searchParams.get("step") || "";
   const requestedFocus = searchParams.get("focus");
   const requestedAction = searchParams.get("action") || "";
+  const linkedStep = requestedRunId && !requestedAction && !requestedFocus ? requestedStepId || undefined : undefined;
+  const resume = useLocation().state?.resumeProcessing === true && !requestedAction && !requestedFocus && !requestedStepId;
   const additionalIds = additionalKey.split(",").map((id) => id.trim()).filter((id, index, ids) => id && id !== sampleId && ids.indexOf(id) === index).slice(0, MAX_VISIBLE_SAMPLES - 1);
   const readKey = JSON.stringify([sampleId, additionalKey]);
   const [loadedSamples, setSamples] = useState<ProcessingSampleDetail[]>([]);
@@ -480,11 +484,13 @@ export function ProcessingWorkspacePage() {
       };
       if (transitionMode === "start") {
         const result = await api.startProcessRun(sampleId, { templateVersionId, substrateConfirmation });
+        finishNoteAction();
         updateSearchParams({ run: result.id });
       } else {
         const targetRun = transitionMode === "update" ? activeRun : selectedRun;
         if (!targetRun || !planPreview?.compatible) return;
         await api.applyPlanUpdate(sampleId, targetRun.id, { templateVersionId, substrateConfirmation });
+        finishNoteAction();
         updateSearchParams({ run: targetRun.id });
       }
       setRunStartPreview(null);
@@ -504,6 +510,7 @@ export function ProcessingWorkspacePage() {
         expectedSampleUpdatedAt: sample.updatedAt,
         confirmSkipUnfinishedSteps: unfinishedCurrentSteps.length > 0,
       });
+      finishNoteAction();
       setTemplateVersionId("");
       setConfirmingRunFinish(false);
       await load();
@@ -518,6 +525,7 @@ export function ProcessingWorkspacePage() {
       await api.deleteRun(sample.id, selectedRun.id, {
         expectedSampleUpdatedAt: sample.updatedAt,
       });
+      finishNoteAction();
       const nextRun = sample.runs.find((run) => run.id !== selectedRun.id) ?? null;
       setConfirmingRunDelete(false);
       updateSearchParams({ run: nextRun?.id ?? "" });
@@ -561,6 +569,7 @@ export function ProcessingWorkspacePage() {
     <Link className="back-link" {...directory.backLink}>← {directory.label}</Link>
     <div className="page-heading"><div><h1>Processing workspace</h1><p className="processing-workspace-code">Cleanroom workspace</p></div></div>
     <ReadStatus loading={loading} error={error} loadingMessage="Loading processing workspace…" errorTitle="Could not load processing workspace" onRetry={() => void load()} />
+    {!loading && error && additionalIds.length > 0 && <button type="button" className="button" onClick={() => updateSearchParams({ with: [] })}>Open primary sample only</button>}
   </div>;
   const includedIds = new Set(samples.map((item) => item.id));
   const availableResults = !samplePickerLoading && !samplePickerError ? sampleResults.filter((result) => !includedIds.has(result.id)) : [];
@@ -698,6 +707,7 @@ export function ProcessingWorkspacePage() {
         <ReadStatus loading={samplePickerLoading} error={samplePickerError} loadingMessage="Loading matching samples…" errorTitle="Could not load matching samples" density="compact" onRetry={() => setSamplePickerRetry((value) => value + 1)} />
         {!samplePickerLoading && !samplePickerError && <div>{availableResults.length ? availableResults.map((result) => <button type="button" key={result.id} onClick={() => addVisibleSample(result.id)}><strong>{result.code}</strong><span>{result.title}</span><small>{result.location || "No location"}</small></button>) : <p className="muted">No matching samples to add.</p>}</div>}
       </div>}
+      <DraftOptions />
       <details className="processing-workspace-guidance">
         <summary>Workspace guidance</summary>
         <div><p>Execute the selected run; sample metadata and the permanent timeline stay in the sample archive.</p><p>Use checked columns for common confirmation and comments. Every correction remains sample-specific.</p></div>
@@ -705,7 +715,10 @@ export function ProcessingWorkspacePage() {
       </div>
 
       {selectedRun ? <section className="runs-section">
-        <MultiSampleRunGrid key={`${selectedRun.id}:${samples.map((item) => item.id).join(",")}`} primaryRun={selectedRun} columns={gridColumns} onSaved={refreshSaved} onAttachmentChanged={() => load(true)} readOnly={!selectedRunIsEditable} />
+        <MultiSampleRunGrid key={`${selectedRun.id}:${samples.map((item) => item.id).join(",")}`}
+          resume={resume} requestedStep={linkedStep} primaryRun={selectedRun} columns={gridColumns}
+          openStep={(sample, run, step) => navigate(stepPath(sample, run, step), { state: directory.origin })}
+          onSaved={refreshSaved} onAttachmentChanged={() => load(true)} readOnly={!selectedRunIsEditable} />
         <ProcessingReferenceSourceFocus
           focusValue={requestedFocus}
           sampleId={sampleId}
@@ -719,6 +732,7 @@ export function ProcessingWorkspacePage() {
         onClose={() => { if (currentMetrologyPicker.current === metrologyPicker) setMetrologyPicker(null); }}
         onStarted={async (runId) => {
           if (currentMetrologyPicker.current !== metrologyPicker || currentSource.current !== readKey) return;
+          finishNoteAction();
           setMetrologyPicker(null);
           updateSearchParams({ run: runId });
           await load();

@@ -80,3 +80,24 @@
   .processing-workspace-page .run-grid-header.recipe-column > strong { font-size: 12px; line-height: 1.4; }
   .processing-workspace-page .recipe-details-trigger > strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
 }
+
+.processing-resume {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.processing-resume > div { flex: 1 1 180px; min-width: 0; }
+.processing-resume .button { gap: 6px; font-size: 12px; }
+.processing-resume .button .action-icon { width: 15px; height: 15px; }
+.processing-resume strong { color: var(--ink); }
+.processing-resume button { font-size: 13px; min-height: 32px; }
+.processing-resume [role="alert"] { color: var(--danger); }
+.workspace-resume-status { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: 13px; }
+.sample-step-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }

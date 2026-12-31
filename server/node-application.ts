@@ -107,6 +107,7 @@ export class NodeDevelopmentConstructionDrainError extends AggregateError {
  * The exact listed metadata methods supply this partial development surface. */
 export const NODE_DEVELOPMENT_BUSINESS_ROUTES = Object.freeze([
   { owner: "sample", method: "GET", path: "/sample-directory-options" },
+  { owner: "sample", method: "GET", path: "/processing-tasks" },
   { owner: "sample", method: "GET", path: "/samples" },
   { owner: "sample", method: "GET", path: "/samples/:id" },
   { owner: "sample", method: "POST", path: "/samples" },

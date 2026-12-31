@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProcessingSampleDetail, SampleRun } from "../shared/types";
 import type { RunGridColumn } from "./lib/runGrid";
+import { processingDetail as detail } from "./processing-test-fixture";
 import { api } from "./lib/api";
 import { ProcessingWorkspacePage } from "./pages/ProcessingWorkspacePage";
 
@@ -33,33 +34,6 @@ const ids = Array.from({ length: 8 }, (_, index) => `sample-${index}`);
 const originalTargets = ids.slice(0, 3).map(id => ({
   sampleId: id, runId: `run-${id}`, stepId: `step-${id}`, expectedUpdatedAt: at,
 }));
-function detail(id: string, revision = 0, status: "pending" | "in_progress" | "done" = "pending"): ProcessingSampleDetail {
-  const run: SampleRun = {
-    id: `run-${id}`, recipeFamilyId: "family-a", templateVersionId: "template-a",
-    templateName: "Process family", templateType: "process", templateVersion: 1,
-    runKind: "process", status: "active", currentPlanRevisionId: `plan-${id}`,
-    planRevisionNumber: 1, predecessorRunId: null, anchorStepId: null, sequenceNo: 1,
-    runGroupId: "group-a", initialStateHash: null, initialStateImageKeys: [],
-    createdAt: at, completedAt: null,
-    steps: [{
-      id: `step-${id}`, templateStepId: "template-step-a", logicalStepKey: "step-key-a",
-      sectionName: null, definitionHash: null, expectedStateHash: null, position: 0, planPosition: 0,
-      origin: "template", entryKind: "fabrication", planStatus: "current", title: "Etch", status,
-      notes: "Original note", toolName: null, parametersText: null, commentsText: null,
-      deviationNote: null, plannedTitle: "Etch", plannedToolName: null, plannedParametersText: null,
-      plannedCommentsText: null, plannedImageKeys: [], executionImageKeys: [], comments: [],
-      actualizedAt: status === "done" ? at : null, verificationIds: [], stateVerification: null,
-      createdAt: at, updatedAt: at,
-    }],
-  };
-  return {
-    id, code: id.toUpperCase(), title: `${id} revision ${revision}`, status: "active",
-    location: null, parentId: null, inheritedStateHash: null, pinned: false,
-    createdAt: at, updatedAt: at, latestWorkflowName: "Process family", latestWorkflowVersion: 1,
-    latestRunStatus: "active", currentStepTitle: "Etch", currentStateStepTitle: null,
-    currentStateThumbnailKey: null, runs: [run], stateVerifications: [],
-  };
-}
 function deferred<T>() {
   let resolve!: (value: T) => void;
   let reject!: (error: Error) => void;

@@ -19,12 +19,15 @@ import { attachmentStatusLabel, formatAttachmentBytes } from "../lib/attachment-
 import { useOriginalFileStorageStatus } from "../lib/useManagedStorageStatus";
 import { captureApplicationOwner } from "../lib/authentication-client";
 import { DraftDestination } from "../lib/assistant-draft";
+import { useNoteCopy } from "./NoteRecovery";
 import { useNoteDraft } from "./NoteDraftGuard";
 
 interface CommentComposerProps {
   label: string;
   assistantDraft?: { label: string; reveal?: () => void };
   sourceKey?: string;
+  draftSource?: string;
+  draftSampleCodes?: ReadonlyMap<string, string>;
   context: CreateCommentSubmissionInput["context"];
   onSubmitted: (affectedSampleIds?: readonly string[]) => Promise<void>;
   onCancel?: () => void;
@@ -273,12 +276,14 @@ function textareaUsesMultipleVisualLines(textarea: HTMLTextAreaElement) {
 }
 
 export function CommentComposer(props: CommentComposerProps) {
-  return <CommentComposerSession key={props.sourceKey ?? commentComposerSource(props.context)} {...props} />;
+  return <CommentComposerSession key={props.draftSource ?? props.sourceKey ?? commentComposerSource(props.context)} {...props} />;
 }
 
 function CommentComposerSession({
   label,
   assistantDraft,
+  draftSource,
+  draftSampleCodes,
   sourceKey,
   context,
   onSubmitted,
@@ -324,7 +329,14 @@ function CommentComposerSession({
   const hasDraftItems = images.length > 0 || attachments.length > 0 || links.length > 0 || rejected.length > 0;
   const unsent = Boolean(body.trim()) || hasDraftItems || preparing;
   const noTargets = context.kind === "run_steps" && !context.targets.length;
-  useNoteDraft(textareaRef, unsent);
+  const draft = useNoteCopy(owner, draftSource ?? sourceIdentity, commentComposerSource(context), body,
+    hasDraftItems || showLinkForm, preparing, text => {
+      setBody(text);
+      if (adaptiveToolbarLayout) setToolbarExpanded(true);
+      textareaRef.current?.focus();
+      requestAnimationFrame(resizeTextarea);
+    }, draftSampleCodes);
+  useNoteDraft(textareaRef, unsent, draft.canRestore);
 
   useEffect(() => {
     sessionActive.current = true;
@@ -785,6 +797,7 @@ function CommentComposerSession({
   }
 
   function clearDraft() {
+    draft.removeActive();
     for (const image of images) URL.revokeObjectURL(image.previewUrl);
     setBody("");
     setImages([]);
@@ -898,6 +911,7 @@ function CommentComposerSession({
   }
 
   return <form
+    data-recovery-pending={draft.pending || undefined}
     data-unsent-note={unsent || undefined}
     className={`grid-comment-composer${dragging ? " dragging" : ""}${adaptiveToolbarLayout ? " adaptive-toolbar-layout" : ""}${adaptiveToolbarLayout && toolbarExpanded ? " is-expanded" : ""}`}
     onDragEnter={(event) => { event.preventDefault(); setDragging(true); }}
@@ -926,7 +940,7 @@ function CommentComposerSession({
       }
     }}
   >
-    {assistantDraft && (individualNote || context.kind === "sample") && !body && !hasDraftItems && !preparing
+    {assistantDraft && !draft.pending && (individualNote || context.kind === "sample") && !body && !hasDraftItems && !preparing
       && !dragging && !showLinkForm && !showAttachmentMenu && !draftError && !submissions.length && <DraftDestination
         id={JSON.stringify([sourceIdentity, context])}
         label={assistantDraft.label}
@@ -1052,6 +1066,7 @@ function CommentComposerSession({
       </div>
     </div>
 
+    {draft.notice}
     {showLinkForm && <LinkAttachmentForm
       onCancel={() => setShowLinkForm(false)}
       onAdd={(link) => {

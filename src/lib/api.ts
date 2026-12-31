@@ -1,3 +1,4 @@
+import type { ProcessingTaskPage, ProcessingTaskStatus } from "../../shared/types";
 import { applicationFetch } from "./authentication-client";
 import { FULL_EXPORT_METADATA_MAX_BYTES, readBoundedExportResponse } from "./full-export-safety";
 import { checkedStorageSettingsStatus } from "../../shared/contracts/storage-settings";
@@ -140,6 +141,13 @@ export const api = {
   listSamples: (options: SampleListOptions | string = {}) => {
     const signal = typeof options === "string" ? undefined : options.signal;
     return request<SampleListResponse>(sampleListPath(options), signal ? { signal } : undefined);
+  },
+  processingTasks: ({ query, status, page, signal }: {
+    query: string; status: ProcessingTaskStatus | "all"; page: number; signal: AbortSignal;
+  }) => {
+    const params = new URLSearchParams({ status, page: String(page), pageSize: "25" });
+    if (query) params.set("q", query);
+    return request<ProcessingTaskPage>("/processing-tasks?" + params, { signal, cache: "no-store" });
   },
   listSampleDirectoryOptions: (signal?: AbortSignal) =>
     request<SampleDirectoryFilterOptions>("/sample-directory-options", signal ? { signal } : undefined),

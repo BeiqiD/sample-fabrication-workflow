@@ -1,6 +1,9 @@
 import { webcrypto } from "node:crypto";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createMemoryRouter, RouterProvider } from "react-router-dom";
+import { NoteDraftGuard } from "./components/NoteDraftGuard";
+import { DraftOptions } from "./components/NoteRecovery";
 import { CommentComposer } from "./components/CommentComposer";
 import { api } from "./lib/api";
 import { readAuthentication } from "./lib/authentication-client";
@@ -43,6 +46,34 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); sessionStorage.clear(); });
 
 describe("mounted Comment asynchronous owner boundaries", () => {
+  it("keeps a guarded note with its original account and never persists a stale continuation as the new owner", async () => {
+    const open = () => render(<RouterProvider router={createMemoryRouter([{
+      path: "/", element: <NoteDraftGuard><DraftOptions />{composer("same-sample", vi.fn())}</NoteDraftGuard>,
+    }])} />);
+    const field = () => screen.getByRole("textbox", {name:"Note"}) as HTMLTextAreaElement;
+    await signInAs(alice);
+    const view = open();
+    fireEvent.change(field(), {target:{value:"Private Alice text"}});
+    await screen.findByText(/Draft text saved/);
+    const first = JSON.stringify(sessionStorage);
+    expect(first).toContain(alice);
+    expect(first).toContain("Private Alice text");
+    await act(async () => { await signInAs(bob); });
+    fireEvent.change(field(), {target:{value:"Stale text"}});
+    expect(JSON.stringify(sessionStorage)).toEqual(first);
+    view.unmount();
+    const next = open();
+    expect(field().value).toBe("");
+    expect(screen.queryByText("Restore draft")).toBeNull();
+    fireEvent.change(field(), {target:{value:"New Bob text"}});
+    expect(sessionStorage.length).toBe(2);
+    next.unmount();
+    await signInAs(alice);
+    open();
+    fireEvent.click(screen.getByRole("button",{name:"Restore draft"}));
+    expect(field().value).toBe("Private Alice text");
+    expect(posts()).toHaveLength(0);
+  });
   it.each(["file read", "queued hash"] as const)("does not reassign Alice's pending %s to Bob before the old component unmounts", async (boundary) => {
     await signInAs(alice);
     const onSubmitted = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);

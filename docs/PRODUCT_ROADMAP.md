@@ -1,5 +1,12 @@
 # Product goal and roadmap
 
+**2026-12-31 daily processing.** The [daily processing guide](./DAILY_PROCESSING_20261231.md)
+covers five additions to the development build. Users can recover unsent
+note text, resume a specific step, compare samples, prepare a report and
+find open work across active runs. The next acceptance check is a signed-in
+trial with disposable records on the test Worker, including a physical phone.
+Check shared draft targets and printed figures before extending these tools.
+
 **2026-12-21 scoped MCP access.** A [local MCP client](./MCP_BROWSER_ACCESS.md)
 can pair with an authenticated browser tab for specific samples and runs.
 Readers, text edits, note additions and status proposals have separate controls.
