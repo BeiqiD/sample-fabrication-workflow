@@ -95,6 +95,28 @@ export interface SampleEvent {
   createdAt: string;
 }
 
+export const PROCESSING_TASK_STATUSES = ["blocked", "in_progress", "pending"] as const;
+export type ProcessingTaskStatus = typeof PROCESSING_TASK_STATUSES[number];
+export interface ProcessingTask {
+  sampleId: string;
+  sampleCode: string;
+  sampleTitle: string;
+  runId: string;
+  runName: string;
+  sequenceNo: number;
+  stepId: string;
+  title: string;
+  toolName: string | null;
+  entryKind: RunStep["entryKind"];
+  status: ProcessingTaskStatus;
+  updatedAt: string;
+}
+export interface ProcessingTaskPage {
+  tasks: ProcessingTask[];
+  counts: Record<ProcessingTaskStatus, number>;
+  pagination: PaginationMeta;
+}
+
 export interface ProcessingSampleDetail extends SampleSummary {
   runs: SampleRun[];
   stateVerifications: StateVerification[];

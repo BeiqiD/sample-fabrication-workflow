@@ -21,6 +21,8 @@ async function sampleHasFileBindings(db: D1Database): Promise<boolean> {
   return sampleHasFileBindingsWithDatabase(d1SampleFileMetadataDatabase(db));
 }
 
+routes.get("/processing-tasks", sampleReadHandlers.captureIngressRequest, sampleReadHandlers.tasks);
+
 routes.get("/sample-directory-options", sampleReadHandlers.captureIngressRequest, sampleReadHandlers.directoryOptions);
 
 routes.get("/samples", sampleReadHandlers.captureIngressRequest, sampleReadHandlers.directory);
