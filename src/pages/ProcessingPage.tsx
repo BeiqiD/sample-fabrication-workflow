@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import type { PaginationMeta, SampleListFacets, SampleRun, SampleSummary } from "../../shared/types";
 import { EmptyState } from "../components/EmptyState";
+import { DraftOptions } from "../components/NoteRecovery";
 import { ActionIcon } from "../components/ActionIcon";
 import { PageHeading } from "../components/PageHeading";
 import { SearchField } from "../components/SearchField";
@@ -136,6 +137,7 @@ export function ProcessingPage() {
       {newSample}
       <Link className="button core-toolbar-action core-toolbar-icon" to="/samples" aria-label="All samples" title="All samples"><ActionIcon name="open" /><span className="core-action-label">All samples</span></Link>
     </>} />
+    <DraftOptions />
     <div className="processing-controls">
       <div className="segmented-control" role="group" aria-label="Filter processing runs">
         {filters.map(({ value, label }) => <button type="button" ref={value === "all" ? allFilter : undefined} className={filter === value ? "selected" : ""} aria-pressed={filter === value} key={value} onClick={() => selectFilter(value)}>{label}<span>{hasResults && counts ? counts[value] : "—"}</span></button>)}

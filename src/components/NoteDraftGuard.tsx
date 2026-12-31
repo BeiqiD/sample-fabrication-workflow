@@ -2,17 +2,25 @@ import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffe
   type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useBlocker, type BlockerFunction } from "react-router-dom";
+import { DeviceDrafts, useDraftPreference } from "./NoteRecovery";
 import { useModalDialog } from "../lib/use-modal-dialog";
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
 const NoteFields = createContext<Set<Field> | null>(null);
 type OpenDialog = () => void;
 const BeforeNoteAction = createContext<(open: OpenDialog) => OpenDialog>(open => open);
+const AfterNoteAction = createContext<() => void>(() => {});
 
 // Some actions replace the editors without a route change. Guard opening
 // their existing dialogs, before any mutation or post-save navigation.
 export function useBeforeNoteAction() {
   return useContext(BeforeNoteAction);
+}
+
+// Call on acknowledgement, before changing the route. Cancelling a dialog
+// or receiving a failed save never consumes the reviewed drafts.
+export function useAfterNoteAction() {
+  return useContext(AfterNoteAction);
 }
 
 function warnOnUnload(event: BeforeUnloadEvent) {
@@ -37,9 +45,27 @@ export function useNoteDraft(field: RefObject<Field | null>, dirty: boolean) {
 }
 
 export function NoteDraftGuard({ children, processing = false }: { children: ReactNode; processing?: boolean }) {
+  const { enabled } = useDraftPreference();
   const [fields] = useState(() => new Set<Field>());
+  const reviewed = useRef(new Set<HTMLFormElement>());
+  const dirtyForms = () => new Set(Array.from(fields, input => input.form).filter((form): form is HTMLFormElement => !!form));
+  const clearForms = useCallback((forms: Set<HTMLFormElement>) => {
+    for (const form of forms) {
+      if (!form.isConnected) continue;
+      form.reset();
+      // React will unregister on the next commit. A successful action may
+      // navigate in this same tick, so release only those editors now.
+      for (const field of fields) if (field.form === form) fields.delete(field);
+    }
+    if (!fields.size) window.removeEventListener("beforeunload", warnOnUnload);
+  }, [fields]);
+  const finish = useCallback(() => {
+    clearForms(reviewed.current);
+    reviewed.current.clear();
+  }, [clearForms]);
   const [pendingAction, setPendingAction] = useState<OpenDialog | null>(null);
   const beforeAction = useCallback((open: OpenDialog) => () => {
+    reviewed.current.clear();
     if (fields.size) setPendingAction(() => open);
     else open();
   }, [fields]);
@@ -64,10 +90,16 @@ export function NoteDraftGuard({ children, processing = false }: { children: Rea
     field.scrollIntoView?.({ block: "center", inline: "nearest" });
   }, [blocker.state, fields, pendingAction]);
   return <NoteFields.Provider value={fields}>
-    <BeforeNoteAction.Provider value={beforeAction}>{children}</BeforeNoteAction.Provider>
+    <BeforeNoteAction.Provider value={beforeAction}>
+      <AfterNoteAction.Provider value={finish}>
+        <DeviceDrafts.Provider value={enabled}>{children}</DeviceDrafts.Provider>
+      </AfterNoteAction.Provider>
+    </BeforeNoteAction.Provider>
     {(blocker.state === "blocked" || pendingAction) && <LeaveNotesDialog
       leaving={blocker.state === "blocked"}
       preparing={[...fields].some(field => field.disabled)}
+      canKeep={fields.size > 0 && [...fields].every(field => field.form?.dataset.recoverable === "true")}
+      onKeep={() => { setPendingAction(null); if (blocker.state === "blocked") blocker.proceed(); }}
       onStay={() => {
         resume.current = [...fields].at(-1) ?? null;
         setPendingAction(null);
@@ -75,17 +107,19 @@ export function NoteDraftGuard({ children, processing = false }: { children: Rea
       }}
       onDiscard={() => {
         setPendingAction(null);
-        if (blocker.state === "blocked") return blocker.proceed();
-        // A body and a half-entered link can belong to the same composer.
-        for (const form of new Set([...fields].map(field => field.form))) form?.reset();
+        if (blocker.state === "blocked") {
+          clearForms(dirtyForms());
+          return blocker.proceed();
+        }
+        reviewed.current = dirtyForms();
         pendingAction?.();
       }}
     />}
   </NoteFields.Provider>;
 }
 
-function LeaveNotesDialog({ leaving, preparing, onStay, onDiscard }: {
-  leaving: boolean; preparing: boolean; onStay: () => void; onDiscard: () => void;
+function LeaveNotesDialog({ leaving, preparing, canKeep, onKeep, onStay, onDiscard }: {
+  leaving: boolean; preparing: boolean; canKeep: boolean; onKeep: () => void; onStay: () => void; onDiscard: () => void;
 }) {
   const id = useId();
   const dialogRef = useRef<HTMLElement>(null);
@@ -95,14 +129,17 @@ function LeaveNotesDialog({ leaving, preparing, onStay, onDiscard }: {
     onMouseDown={event => { if (event.target === event.currentTarget) onStay(); }}>
     <section ref={dialogRef} className="confirm-dialog note-draft-dialog" role="alertdialog"
       aria-modal="true" aria-labelledby={id} aria-describedby={id + "-description"}>
-      <h2 id={id}>{preparing ? "Preparing a note" : leaving ? "Leave with unsaved notes?" : "Discard unsaved notes?"}</h2>
+      <h2 id={id}>{preparing ? "Preparing a note" : leaving ? "Leave with unsaved notes?" : "Review with unsaved notes?"}</h2>
       <p id={id + "-description"}>{preparing
         ? "Wait for note preparation to finish, then try again."
-        : (leaving ? "Leaving" : "Continuing") + " will discard unsent text, links and attachments in this view."}</p>
+        : !leaving ? "You can review the action and cancel without losing your notes. Completing it will discard all unsent notes and attachments in this view."
+        : canKeep ? "Keep the text in this browser to restore later, or discard all unsent notes in this view."
+        : "Leaving will discard unsent text, links and attachments in this view."}</p>
       <div className="form-actions">
         <button type="button" className="button" ref={stay} onClick={onStay}>Keep editing</button>
-        {!preparing && <button type="button" className="button danger" onClick={onDiscard}>
-          {leaving ? "Discard and leave" : "Discard and continue"}
+        {leaving && !preparing && canKeep && <button type="button" className="button primary" onClick={onKeep}>Keep drafts and leave</button>}
+        {!preparing && <button type="button" className={leaving ? "button danger" : "button primary"} onClick={onDiscard}>
+          {leaving ? "Discard and leave" : "Review action"}
         </button>}
       </div>
     </section>

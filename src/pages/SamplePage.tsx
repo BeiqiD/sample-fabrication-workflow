@@ -2,13 +2,14 @@ import { Fragment, type FormEvent, useCallback, useEffect, useLayoutEffect, useR
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { SAMPLE_STATUSES, SAMPLE_STATUS_LABELS, type SampleDetail, type SampleEvent, type SampleRun, type SampleStatus } from "../../shared/types";
 import { useSampleDirectoryReturn } from "../lib/sample-directory-navigation";
+import { DraftOptions } from "../components/NoteRecovery";
 import { ActionIcon } from "../components/ActionIcon";
 import { CommentAttachmentList } from "../components/CommentAttachmentList";
 import { CommentBody } from "../components/CommentBody";
 import { CommentComposer, CommentSubmissionRecovery } from "../components/CommentComposer";
 import { ConfirmDeleteDialog } from "../components/ConfirmDeleteDialog";
 import { DiagramGallery } from "../components/MultiSampleRunGrid";
-import { useBeforeNoteAction } from "../components/NoteDraftGuard";
+import { useAfterNoteAction, useBeforeNoteAction } from "../components/NoteDraftGuard";
 import { SampleReferenceSourceFocus } from "../components/ReferenceSourceFocus";
 import { SampleStateThumbnail } from "../components/SampleStateThumbnail";
 import { SampleTimeline } from "../components/SampleTimeline";
@@ -64,6 +65,7 @@ function runStructureFrames(run: SampleRun) {
 
 export function SamplePage() {
   const beforeNoteAction = useBeforeNoteAction();
+  const finishNoteAction = useAfterNoteAction();
   const { sampleId = "" } = useParams();
   const directory = useSampleDirectoryReturn("/samples", sampleId);
   const navigate = useNavigate();
@@ -222,6 +224,7 @@ export function SamplePage() {
         confirmationCode: sampleDeleteConfirmation,
         expectedUpdatedAt: sample.updatedAt,
       });
+      finishNoteAction();
       navigate(directory.backLink.to, { replace: true });
     } catch (error) { setSampleDeleteError((error as Error).message); }
     finally { setDeletingSample(false); }
@@ -337,6 +340,7 @@ export function SamplePage() {
             onSubmitted={refreshNotes}
           />
           <CommentSubmissionRecovery key={sample.id} localSourceKey={`sample:${sample.id}`} submissions={(sample.comments ?? []).filter((comment) => comment.status !== "ready" && comment.status !== "cancelled")} onSubmitted={refreshNotes} />
+          <DraftOptions />
           <small>Choose Add note to save it to this sample.</small>
         </div>
         {notes.length ? <div ref={notesListRef} className={`sample-notes-list ${showAllNotes ? "is-expanded" : "is-collapsed"}`} id="sample-notes-list">{notes.map((note, index) => <Fragment key={note.id}>
@@ -500,7 +504,10 @@ export function SamplePage() {
     {showMetrologyPicker && <StandaloneMetrologyDialog
       sampleId={sample.id}
       onClose={() => setShowMetrologyPicker(false)}
-      onStarted={(runId) => navigate(`/processing/${sample.id}?run=${encodeURIComponent(runId)}`, { state: directory.origin })}
+      onStarted={(runId) => {
+        finishNoteAction();
+        navigate(`/processing/${sample.id}?run=${encodeURIComponent(runId)}`, { state: directory.origin });
+      }}
     />}
     {splitting && <SplitSampleDialog sample={sample} onCancel={() => setSplitting(false)} onComplete={async () => { setSplitting(false); await load(); }} />}
   </div>;

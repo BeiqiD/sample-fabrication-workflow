@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { createMemoryRouter, Link, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CommentComposer } from "./components/CommentComposer";
-import { NoteDraftGuard, useBeforeNoteAction } from "./components/NoteDraftGuard";
+import { NoteDraftGuard, useAfterNoteAction, useBeforeNoteAction } from "./components/NoteDraftGuard";
 import { api } from "./lib/api";
 import * as comments from "./lib/comment-submission-client";
 
@@ -14,7 +14,9 @@ const network = vi.fn<typeof fetch>();
 const openConfirmation = vi.fn();
 function RunAction() {
   const beforeNoteAction = useBeforeNoteAction();
-  return <button onClick={beforeNoteAction(openConfirmation)}>Finish run</button>;
+  const complete = useAfterNoteAction();
+  return <><button onClick={beforeNoteAction(openConfirmation)}>Finish run</button>
+    <button onClick={complete}>Success</button></>;
 }
 function mount(processing = false) {
   const editors = <NoteDraftGuard processing={processing}>
@@ -137,7 +139,7 @@ describe("Leaving an unsent sample or processing note", () => {
     expect(unloadBlocked()).toBe(false);
   });
 
-  it("asks before a local action and only clears unsent fields on explicit discard", async () => {
+  it("keeps every editor during review, clears the reviewed forms only after success", async () => {
     mount(true);
     const a = field(), b = field("b");
     type(a, "Private"); type(b, "Unsent");
@@ -152,8 +154,11 @@ describe("Leaving an unsent sample or processing note", () => {
     expect([a.value, b.value, link.value]).toEqual(["Private", "Unsent", "https://example.invalid/note"]);
     expect(openConfirmation).not.toHaveBeenCalled();
     fireEvent.click(button("Finish run"));
-    fireEvent.click(button("Discard and continue"));
+    fireEvent.click(button("Review action"));
     expect(openConfirmation).toHaveBeenCalledOnce();
+    expect([a.value, b.value, link.value]).toEqual(["Private", "Unsent", "https://example.invalid/note"]);
+    expect(unloadBlocked()).toBe(true);
+    fireEvent.click(button("Success"));
     expect([a.value, b.value, link.isConnected]).toEqual(["", "", false]);
     expect(unloadBlocked()).toBe(false);
     expect(refresh).not.toHaveBeenCalled();
@@ -194,8 +199,10 @@ describe("Leaving an unsent sample or processing note", () => {
     expect(unloadBlocked()).toBe(false);
     type(note, "Unsubmitted text");
     fireEvent.click(button("Finish run"));
-    fireEvent.click(button("Discard and continue"));
+    fireEvent.click(button("Review action"));
     expect(openConfirmation).toHaveBeenCalledOnce();
+    expect(note.value).toBe("Unsubmitted text");
+    fireEvent.click(button("Success"));
     expect(note.value).toBe("");
     expect(screen.getByText("Previously submitted")).toBeTruthy();
     expect(comments.savedCommentSubmissions("sample:a").map(input => input.body)).toEqual(["Previously submitted"]);

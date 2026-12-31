@@ -776,7 +776,10 @@ export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentC
     else commonEditor.host.remove();
   }, [commonEditor]);
   function toggleCommonEditor(row: string) {
-    if (commonEditor && !canCloseCommonComment(commonEditor.host)) return;
+    if (commonEditor) {
+      if (!canCloseCommonComment(commonEditor.host)) return;
+      commonEditor.host.querySelector<HTMLFormElement>("form[data-unsent-note]")?.reset();
+    }
     setCommonEditor(commonEditor?.row === row ? null : { row, host: document.createElement("div") });
   }
   const [drawer, setDrawer] = useState<DrawerState>(null);
@@ -1453,6 +1456,8 @@ export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentC
               </div>}
               {!readOnly && commonCommentsOpen && createPortal(<CommentComposer
                 label="Add to checked samples"
+                draftSource={JSON.stringify(["common", ...row.steps.map((step, i) =>
+                  [columns[i].sample.id, columns[i].run?.id, step?.id])])}
                 sourceKey={`common-row:${row.key}`}
                 context={{ kind: "run_steps", scope: "common", targets: commonTargets }}
                 adaptiveToolbarLayout={!mobileRunGrid}
