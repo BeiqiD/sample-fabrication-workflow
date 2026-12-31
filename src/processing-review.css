@@ -110,3 +110,23 @@
 @media (max-width: 360px) {
   .run-review-tools .button .action-icon { display: none; }
 }
+
+.compare-samples { margin-bottom: 10px; }
+.compare-samples summary { color: var(--accent); font-weight: 650; padding: 7px 0; cursor: pointer; }
+.compare-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(215px,100%),1fr)); gap: 6px; }
+.compare-choices label {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  background: var(--canvas);
+  padding: 9px;
+  font-size: 13px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.compare-choices input { flex: none; }
+.compare-choices span { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.compare-samples .text-button { min-height: 36px; margin-inline-end: 20px; font-size: 13px; }
+.comparison-pair table { table-layout: fixed; }
+.comparison-pair :is(th, td) { min-width: 0; max-width: none; }
+.comparison-pair tr > th:first-child { width: clamp(82px, 25vw, 118px); min-width: 0; }

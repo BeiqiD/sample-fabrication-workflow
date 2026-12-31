@@ -30,7 +30,7 @@ beforeEach(() => {
   vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   vi.spyOn(api, "getManagedStorageStatus").mockResolvedValue({ provider:null, available:false, authentication:"not_configured", message:"Unavailable" });
-  vi.spyOn(api, "getProcessingSample").mockImplementation(async id => id === "a" ? a() : b());
+  vi.spyOn(api, "getProcessingSample").mockImplementation(async id => id === "a" ? a() : id === "b" ? b() : processingDetail(id));
 });
 afterEach(() => {
   try { expect(fetch).not.toHaveBeenCalled(); }
@@ -85,4 +85,21 @@ it("compares the plan for a single run, restores focus and handles a retired dee
   fireEvent.keyDown(window, {key:"Escape"});
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(document.activeElement).toBe(trigger);
+});
+
+it("compares an independent subset and switches to the remaining sample's own plan", async () => {
+  mount("/processing/a?with=b,c");
+  fireEvent.click(await screen.findByRole("button", {name:"Compare"}));
+  const dialog = within(screen.getByRole("dialog", { name:"Compare samples" }));
+  fireEvent.click(dialog.getByText("Choose samples · 3 of 3"));
+  fireEvent.click(dialog.getByRole("button", {name:"Primary only"}));
+  expect(dialog.getAllByText("Plan")).toHaveLength(1);
+  expect(dialog.queryByText("Blocked")).toBeNull();
+  fireEvent.click(dialog.getByRole("checkbox",{name:/B · b revision/}));
+  expect(dialog.getByText("Choose samples · 2 of 3")).toBeTruthy();
+  expect(dialog.getByText("Blocked")).toBeTruthy();
+  fireEvent.click(dialog.getByRole("checkbox",{name:/A · a revision/}));
+  expect(dialog.getAllByText("Plasma A").length).toBeGreaterThan(0);
+  fireEvent.click(dialog.getByRole("button",{name:"Close"}));
+  expect(document.querySelectorAll(".sample-column-header input:checked")).toHaveLength(3);
 });

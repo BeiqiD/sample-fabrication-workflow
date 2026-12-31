@@ -55,7 +55,7 @@ export function ProcessingTasksPage() {
   }
   const refresh = () => setRetry(value => value + 1);
   const count = data?.pagination.total;
-  return <div className="page processing-tasks-page">
+  return <div className="page processing-page processing-tasks-page">
     <Link className="back-link" to={{pathname:"/processing", search:listQuery.toString()}}>← Processing</Link>
     <PageHeading title="Task overview" description="Open steps across all active process and metrology runs. Blocked steps appear first."
       actions={<button type="button" className="button core-toolbar-action core-toolbar-icon" onClick={refresh}

@@ -64,3 +64,6 @@
 @media (max-width: 380px) {
   .task-filters button { padding-inline: 6px; font-size: 12px; }
 }
+@media (min-width: 861px) {
+  .task-row time span { display: block; }
+}

@@ -32,7 +32,7 @@ export function TaskContent({ task }: { task: ProcessingTask }) {
       <strong>{task.title}</strong>
       <small>{task.entryKind === "metrology" && "Metrology · "}{task.runName} · run {task.sequenceNo}{task.toolName && " · " + task.toolName}</small>
     </span>
-    <time dateTime={task.updatedAt} title={"Updated " + new Date(task.updatedAt).toLocaleString()}>{new Date(task.updatedAt).toLocaleDateString()}</time>
+    <time dateTime={task.updatedAt} title={new Date(task.updatedAt).toLocaleString()}><span>Updated </span>{new Date(task.updatedAt).toLocaleDateString()}</time>
     <span className="task-arrow" aria-hidden="true">→</span>
   </>;
 }
