@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import type { PlanUpdatePreview, ProcessingSampleDetail, RunStartPreview, SampleSummary } from "../../shared/types";
 import { useSampleDirectoryReturn } from "../lib/sample-directory-navigation";
 import { DraftOptions } from "../components/NoteRecovery";
@@ -7,6 +7,7 @@ import { ActionIcon } from "../components/ActionIcon";
 import { shouldAutoFocusPageField } from "../lib/page-load-autofocus";
 import { ConfirmDeleteDialog } from "../components/ConfirmDeleteDialog";
 import { DialogCloseIcon } from "../components/DialogCloseIcon";
+import { MAX_VISIBLE_SAMPLES } from "../lib/processing-memory";
 import { MultiSampleRunGrid } from "../components/MultiSampleRunGrid";
 import { useAfterNoteAction, useBeforeNoteAction } from "../components/NoteDraftGuard";
 import { ProcessingActionIcon } from "../components/ProcessingActionIcon";
@@ -30,7 +31,6 @@ import { sampleRunControlActionIds, sampleRunControlTitle } from "../lib/sample-
 import { useModalDialog } from "../lib/use-modal-dialog";
 import "../processing-workspace-layout.css";
 
-const MAX_VISIBLE_SAMPLES = 8;
 type TransitionMode = "start" | "update" | "reopen";
 type OwnedPreview<T> = { owner: string; value: T };
 
@@ -53,6 +53,7 @@ export function ProcessingWorkspacePage() {
   const requestedStepId = searchParams.get("step") || "";
   const requestedFocus = searchParams.get("focus");
   const requestedAction = searchParams.get("action") || "";
+  const resume = useLocation().state?.resumeProcessing === true && !requestedAction && !requestedFocus && !requestedStepId;
   const additionalIds = additionalKey.split(",").map((id) => id.trim()).filter((id, index, ids) => id && id !== sampleId && ids.indexOf(id) === index).slice(0, MAX_VISIBLE_SAMPLES - 1);
   const readKey = JSON.stringify([sampleId, additionalKey]);
   const [loadedSamples, setSamples] = useState<ProcessingSampleDetail[]>([]);
@@ -567,6 +568,7 @@ export function ProcessingWorkspacePage() {
     <Link className="back-link" {...directory.backLink}>← {directory.label}</Link>
     <div className="page-heading"><div><h1>Processing workspace</h1><p className="processing-workspace-code">Cleanroom workspace</p></div></div>
     <ReadStatus loading={loading} error={error} loadingMessage="Loading processing workspace…" errorTitle="Could not load processing workspace" onRetry={() => void load()} />
+    {!loading && error && additionalIds.length > 0 && <button type="button" className="button" onClick={() => updateSearchParams({ with: [] })}>Open primary sample only</button>}
   </div>;
   const includedIds = new Set(samples.map((item) => item.id));
   const availableResults = !samplePickerLoading && !samplePickerError ? sampleResults.filter((result) => !includedIds.has(result.id)) : [];
@@ -712,7 +714,7 @@ export function ProcessingWorkspacePage() {
       </div>
 
       {selectedRun ? <section className="runs-section">
-        <MultiSampleRunGrid key={`${selectedRun.id}:${samples.map((item) => item.id).join(",")}`} primaryRun={selectedRun} columns={gridColumns} onSaved={refreshSaved} onAttachmentChanged={() => load(true)} readOnly={!selectedRunIsEditable} />
+        <MultiSampleRunGrid key={`${selectedRun.id}:${samples.map((item) => item.id).join(",")}`} resume={resume} primaryRun={selectedRun} columns={gridColumns} onSaved={refreshSaved} onAttachmentChanged={() => load(true)} readOnly={!selectedRunIsEditable} />
         <ProcessingReferenceSourceFocus
           focusValue={requestedFocus}
           sampleId={sampleId}

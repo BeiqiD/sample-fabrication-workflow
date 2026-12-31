@@ -55,7 +55,7 @@ export function useSampleDirectoryReturn(fallback: DirectoryPath, sampleId?: str
   const origin: DirectoryOrigin | undefined =
     (state?.sampleDirectory === "/samples" || state?.sampleDirectory === "/processing")
     && typeof state.search === "string" && (state.search === "" || state.search.startsWith("?"))
-    && !state.search.includes("#") ? state : undefined;
+    && !state.search.includes("#") ? { sampleDirectory: state.sampleDirectory, search: state.search } : undefined;
   const pathname = origin?.sampleDirectory ?? fallback;
   const to = { pathname, search: origin?.search ?? "" };
 

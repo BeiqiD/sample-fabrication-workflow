@@ -17,6 +17,8 @@ import {
 } from "../lib/runGrid";
 import { runStepIsModified, runStepIsReadOnly } from "../lib/runSteps";
 import { pendingRunStepActionTargets } from "../lib/runGridActions";
+import { locateCell, type StepLocation } from "../lib/processing-memory";
+import { useWorkspacePosition } from "./ContinueProcessing";
 import { CommentAttachmentList } from "./CommentAttachmentList";
 import { AttachmentCard } from "./AttachmentCard";
 import { safeAttachmentHref } from "../lib/attachment-presentation";
@@ -739,7 +741,7 @@ function MetrologyPickerDrawer({ state, onClose, onSaved }: {
   </div>;
 }
 
-export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentChanged = onSaved, readOnly = false }: { columns: RunGridColumn[]; primaryRun: SampleRun; onSaved: RefreshSamples; onAttachmentChanged?: () => Promise<void>; readOnly?: boolean }) {
+export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentChanged = onSaved, readOnly = false, resume = false }: { resume?: boolean; columns: RunGridColumn[]; primaryRun: SampleRun; onSaved: RefreshSamples; onAttachmentChanged?: () => Promise<void>; readOnly?: boolean }) {
   const rows = useMemo(() => buildRunGrid(columns), [columns]);
   const currentRow = useMemo(() => findCurrentRunGridRow(rows), [rows]);
   // Use the same first unfinished row as Jump to current. The named shortcut
@@ -766,7 +768,7 @@ export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentC
     [rows],
   );
   const mobileRunGrid = useMobileRunGrid();
-  const [selected, setSelected] = useState(() => new Set(columns.filter((column) => column.run).map((column) => column.sample.id)));
+  const [selected, setSelected] = useState(() => new Set(resume ? [] : columns.filter((column) => column.run).map((column) => column.sample.id)));
   // Keep a single mounted editor as the grid crosses the phone breakpoint.
   // Changing the portal target would also discard files and pending uploads.
   const [commonEditor, setCommonEditor] = useState<{ row: string; host: HTMLDivElement } | null>(null);
@@ -1060,14 +1062,19 @@ export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentC
     node.scrollTo({ left: Math.max(0, nextColumn * columnWidth), behavior: preferredScrollBehavior() });
   }
 
-  async function jumpToCurrent(destination?: "step" | "note") {
+  const position = useWorkspacePosition(columns, rows, resume,
+    cursor ? { sampleId: columns[cursor.index].sample.id, stepId: cursor.step.id } : null,
+    point => void jumpToCurrent("step", point));
+
+  async function jumpToCurrent(destination?: "step" | "note", point?: StepLocation) {
     const node = scroller.current;
-    const freshTarget = findCurrentRunGridRow(rows);
+    const exact = locateCell(columns, rows, point ?? null);
+    const freshTarget = point ? exact && { row: exact.row, unfinishedColumnIndexes: [exact.index] } : findCurrentRunGridRow(rows);
     const rowNode = freshTarget ? rowAnchors.current.get(freshTarget.row.key) : null;
     if (!node || !freshTarget || !rowNode) return;
 
     const unfinishedCells = freshTarget.unfinishedColumnIndexes.flatMap((columnIndex) => {
-      if (destination && cursor?.index !== columnIndex) return [];
+      if (!point && destination && cursor?.index !== columnIndex) return [];
       const column = columns[columnIndex];
       const key = column ? `${freshTarget.row.key}:${column.sample.id}` : "";
       const cell = key ? stepCellAnchors.current.get(key) : null;
@@ -1325,6 +1332,7 @@ export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentC
     <div className="run-grid-toolbar">
       <div className="run-grid-identity"><h3 className="card-title">{primaryRun.templateName}{primaryRun.runKind === "process" ? ` v${primaryRun.templateVersion}` : ""}</h3><p className="run-grid-run-meta">{primaryRun.runKind === "metrology" ? "Metrology" : `${primaryRun.templateType} · plan r${primaryRun.planRevisionNumber}`} · run {primaryRun.sequenceNo}</p></div>
       <div className="grid-scroll-buttons" aria-label="Sample columns">{scrollState.overflow && <button type="button" disabled={!scrollState.left} onClick={() => scrollColumns(-1)} aria-label="Scroll sample columns left">←</button>}<span>{columns.length} sample{columns.length === 1 ? "" : "s"}</span>{scrollState.overflow && <button type="button" disabled={!scrollState.right} onClick={() => scrollColumns(1)} aria-label="Scroll sample columns right">→</button>}</div>
+      {position.message && <p className="workspace-resume-status" role="status">{position.message}</p>}
       {cursor ? <div className="current-run-step">
         <div role="status" aria-atomic="true">
           <small>Current step · {cursor.number} of {cursor.total} · {cursor.step.status.replace("_", " ")}</small>
@@ -1514,9 +1522,11 @@ export function MultiSampleRunGrid({ columns, primaryRun, onSaved, onAttachmentC
                   else stepCellAnchors.current.delete(cellKey);
                 }}
                 className={`sample-step-cell${step ? ` step-status-${step.status}` : " empty-cell"}${row.kind === "ad_hoc" ? " additional-step-cell" : ""}${row.kind === "metrology" ? " metrology-step-cell" : ""}${highlightedCellKey === cellKey ? " jump-current-highlight" : ""}`}
-                {...(cursor?.key === cellKey ? {
-                  tabIndex: -1, role: "group", "aria-current": "step" as const,
-                  "aria-label": `${cursor.code} · ${cursor.step.title}`,
+                {...(step ? {
+                  tabIndex: -1, role: "group", "aria-current": cursor?.key === cellKey ? "step" as const : undefined,
+                  "aria-label": `${column.sample.code} · ${step.title}`,
+                  onFocusCapture: () => position.remember({ sampleId: column.sample.id, stepId: step.id }),
+                  onPointerDown: () => position.remember({ sampleId: column.sample.id, stepId: step.id }),
                 } : {})}
                 key={cellKey}
               >

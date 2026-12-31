@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import type { PaginationMeta, SampleListFacets, SampleRun, SampleSummary } from "../../shared/types";
 import { EmptyState } from "../components/EmptyState";
+import { ContinueProcessing } from "../components/ContinueProcessing";
 import { DraftOptions } from "../components/NoteRecovery";
 import { ActionIcon } from "../components/ActionIcon";
 import { PageHeading } from "../components/PageHeading";
@@ -137,6 +138,7 @@ export function ProcessingPage() {
       {newSample}
       <Link className="button core-toolbar-action core-toolbar-icon" to="/samples" aria-label="All samples" title="All samples"><ActionIcon name="open" /><span className="core-action-label">All samples</span></Link>
     </>} />
+    <ContinueProcessing origin={directory.origin} samples={hasResults ? samples : []} />
     <DraftOptions />
     <div className="processing-controls">
       <div className="segmented-control" role="group" aria-label="Filter processing runs">
