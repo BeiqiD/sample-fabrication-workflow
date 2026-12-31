@@ -29,7 +29,6 @@ import {
 } from "../lib/process-template-picker";
 import { sampleRunControlActionIds, sampleRunControlTitle } from "../lib/sample-run-selection";
 import { useModalDialog } from "../lib/use-modal-dialog";
-import "../processing-workspace-layout.css";
 
 type TransitionMode = "start" | "update" | "reopen";
 type OwnedPreview<T> = { owner: string; value: T };

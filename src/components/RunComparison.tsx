@@ -48,10 +48,10 @@ export function RunComparison({ columns, onReveal, onClose }: {
             {columns.map(({sample, run}, i) => {
               const step = row.steps[i];
               return <th scope="col" key={sample.id}>
-                <strong>{sample.code}</strong>
+                <strong title={sample.code}>{sample.code}</strong>
                 <small>{run ? "Run " + run.sequenceNo + " · plan r" + run.planRevisionNumber : "No matching run"}</small>
                 {step ? <button type="button" className="text-button" onClick={() => onReveal({ sampleId: sample.id, stepId: step.id })}
-                  aria-label={"Open " + step.title + " for " + sample.code}>Open step →</button> : run && <small>Step not paired</small>}
+                  aria-label={"Open step · " + step.title + " for " + sample.code}>Open step <span aria-hidden="true">→</span></button> : run && <small>Step not paired</small>}
               </th>;
             })}
           </tr></thead>

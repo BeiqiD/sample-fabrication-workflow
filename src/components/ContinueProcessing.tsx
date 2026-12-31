@@ -5,6 +5,7 @@ import { captureApplicationOwner } from "../lib/authentication-client";
 import { bookmarkPath, forgetBookmark, locateCell, matchesView, readBookmark, rememberWorkspace, type StepLocation } from "../lib/processing-memory";
 import type { RunGridColumn, RunGridRow } from "../lib/runGrid";
 import { ActionIcon } from "./ActionIcon";
+import "../processing-workspace-layout.css";
 
 export function ContinueProcessing({ samples, origin }: { samples: SampleSummary[]; origin: object }) {
   const [owner] = useState(captureApplicationOwner);

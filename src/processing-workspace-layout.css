@@ -94,6 +94,8 @@
   overflow-wrap: anywhere;
 }
 .processing-resume > div { flex: 1 1 180px; min-width: 0; }
+.processing-resume .button { gap: 6px; font-size: 12px; }
+.processing-resume .button .action-icon { width: 15px; height: 15px; }
 .processing-resume strong { color: var(--ink); }
 .processing-resume button { font-size: 13px; min-height: 32px; }
 .processing-resume [role="alert"] { color: var(--danger); }

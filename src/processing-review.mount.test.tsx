@@ -54,7 +54,7 @@ it("compares all displayed samples independently of common selection and jumps t
   expect(dialog.getByText(/No matching steps/)).toBeTruthy();
   fireEvent.change(field, { target:{value:"plasma b"} });
   fireEvent.click(dialog.getByRole("checkbox",{name:/Differences only/}));
-  fireEvent.click(dialog.getByRole("button",{ name:"Open Etch for B" }));
+  fireEvent.click(dialog.getByRole("button",{ name:"Open step · Etch for B" }));
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(document.activeElement).toBe(screen.getByRole("group", {name:"B · Etch"}));
   expect(draft.value).toBe("unsaved observation");
@@ -65,7 +65,7 @@ it("compares all displayed samples independently of common selection and jumps t
 it("uses a separate sample route for an extra step in a different revision", async () => {
   const router = mount();
   fireEvent.click(await screen.findByRole("button", {name:"Compare"}));
-  open("Open Repeat for B");
+  open("Open step · Repeat for B");
   const cell = await screen.findByRole("group", {name:"B · Repeat"});
   expect(router.state.location.pathname + router.state.location.search).toBe("/processing/b?run=run-b&step=orphan");
   expect(document.activeElement).toBe(cell);
